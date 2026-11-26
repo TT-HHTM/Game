@@ -1,0 +1,2230 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Người Lọt Tường - Hole in the Wall 2P</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Be Vietnam Pro & Russo One -->
+    <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;800;900&family=Russo+One&display=swap" rel="stylesheet">
+    <!-- MediaPipe Pose (Loaded asynchronously so slow/blocked CDN never blocks UI) -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js" crossorigin="anonymous" async></script>
+
+    <style>
+        :root {
+            --neon-cyan: #00f3ff;
+            --neon-pink: #ff007f;
+            --neon-gold: #ffd700;
+            --bg-dark: #070913;
+        }
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            font-family: 'Be Vietnam Pro', sans-serif;
+            background-color: var(--bg-dark);
+            color: #ffffff;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            height: 100dvh;
+            width: 100vw;
+        }
+
+        .font-display {
+            font-family: 'Russo One', 'Be Vietnam Pro', sans-serif;
+        }
+
+        /* Gameshow Neon Effects */
+        .neon-text-cyan {
+            text-shadow: 0 0 10px rgba(0, 243, 255, 0.8), 0 0 25px rgba(0, 243, 255, 0.5);
+        }
+        .neon-text-pink {
+            text-shadow: 0 0 10px rgba(255, 0, 127, 0.8), 0 0 25px rgba(255, 0, 127, 0.5);
+        }
+        .neon-text-gold {
+            text-shadow: 0 0 12px rgba(255, 215, 0, 0.8), 0 0 30px rgba(255, 165, 0, 0.6);
+        }
+
+        .neon-border-cyan {
+            box-shadow: 0 0 15px rgba(0, 243, 255, 0.4), inset 0 0 10px rgba(0, 243, 255, 0.2);
+            border: 2px solid var(--neon-cyan);
+        }
+        .neon-border-pink {
+            box-shadow: 0 0 15px rgba(255, 0, 127, 0.4), inset 0 0 10px rgba(255, 0, 127, 0.2);
+            border: 2px solid var(--neon-pink);
+        }
+        .neon-border-gold {
+            box-shadow: 0 0 20px rgba(255, 215, 0, 0.5), inset 0 0 12px rgba(255, 215, 0, 0.2);
+            border: 2px solid var(--neon-gold);
+        }
+
+        /* Gameshow Buttons */
+        .btn-gameshow {
+            transition: all 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+            position: relative;
+            overflow: hidden;
+        }
+        .btn-gameshow:active {
+            transform: scale(0.95);
+        }
+        .btn-gameshow::after {
+            content: '';
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: linear-gradient(to right, transparent, rgba(255,255,255,0.25), transparent);
+            transform: rotate(45deg) translateX(-100%);
+            transition: transform 0.6s;
+        }
+        .btn-gameshow:hover::after {
+            transform: rotate(45deg) translateX(100%);
+        }
+
+        /* Screen Shake Animation */
+        @keyframes screenShake {
+            0%, 100% { transform: translate(0, 0) rotate(0deg); }
+            15% { transform: translate(-12px, 8px) rotate(-1.5deg); }
+            30% { transform: translate(12px, -8px) rotate(1.5deg); }
+            45% { transform: translate(-10px, -6px) rotate(-1deg); }
+            60% { transform: translate(10px, 6px) rotate(1deg); }
+            75% { transform: translate(-6px, 4px) rotate(-0.5deg); }
+        }
+        .shake-active {
+            animation: screenShake 0.55s ease-in-out;
+        }
+
+        /* Water Splash Overlay */
+        @keyframes splashRise {
+            0% { transform: translateY(100%) scaleY(0.8); opacity: 0; }
+            35% { transform: translateY(0%) scaleY(1.15); opacity: 0.95; }
+            70% { transform: translateY(10%) scaleY(0.95); opacity: 0.85; }
+            100% { transform: translateY(100%) scaleY(1); opacity: 0; }
+        }
+        .water-splash-anim {
+            animation: splashRise 1.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        /* Pulse Badge */
+        @keyframes floatSlow {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-6px); }
+        }
+        .float-anim {
+            animation: floatSlow 3s ease-in-out infinite;
+        }
+
+        /* Custom Scrollbar for modal */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(255,255,255,0.05);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(0,243,255,0.4);
+            border-radius: 999px;
+        }
+    </style>
+</head>
+<body class="relative flex flex-col items-center justify-center bg-[#070913]">
+
+    <!-- Hidden Raw Video Input -->
+    <video id="webcamVideo" playsinline muted autoplay class="hidden"></video>
+
+    <!-- Main Fullscreen Game Canvas Container -->
+    <div id="gameContainer" class="relative w-full h-full flex items-center justify-center overflow-hidden">
+        <canvas id="gameCanvas" class="w-full h-full block object-cover"></canvas>
+
+        <!-- Water Splash Visual Effect Layer -->
+        <div id="waterOverlay" class="pointer-events-none fixed inset-0 z-30 hidden flex-col justify-end">
+            <div class="w-full h-3/4 bg-gradient-to-t from-cyan-500/80 via-blue-500/60 to-transparent backdrop-blur-[2px] flex items-center justify-center">
+                <div class="text-center transform -translate-y-8">
+                    <div class="text-6xl md:text-8xl mb-2">💦🌊💦</div>
+                    <div class="text-3xl md:text-5xl font-black uppercase tracking-wider text-white drop-shadow-[0_4px_12px_rgba(0,0,0,0.8)]">
+                        RƠI XUỐNG HỒ BƠI!
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Top HUD Bar (Visible during gameplay) -->
+        <div id="gameHud" class="hidden fixed top-0 left-0 right-0 z-20 p-3 md:p-5 flex flex-col gap-2 pointer-events-none">
+            <div class="flex items-center justify-between gap-2 max-w-6xl mx-auto w-full">
+                <!-- P1 Score Card -->
+                <div id="hudP1Box" class="pointer-events-auto bg-slate-950/80 backdrop-blur-md px-3 py-2 md:px-5 md:py-2.5 rounded-2xl neon-border-cyan flex items-center gap-3">
+                    <div class="w-3 h-8 rounded-full bg-cyan-400 shadow-[0_0_10px_#00f3ff]"></div>
+                    <div>
+                        <div class="text-[10px] md:text-xs font-bold uppercase tracking-wider text-cyan-300">NGƯỜI CHƠI 1</div>
+                        <div id="hudP1Score" class="text-xl md:text-3xl font-black text-white leading-none">0</div>
+                    </div>
+                </div>
+
+                <!-- Center Round & Wall Distance Gauge -->
+                <div class="bg-slate-950/85 backdrop-blur-md px-4 py-2 md:px-6 md:py-2.5 rounded-2xl border border-amber-400/50 shadow-lg flex flex-col items-center min-w-[140px] md:min-w-[220px]">
+                    <div class="flex items-center gap-2 text-xs md:text-sm font-extrabold text-amber-300 uppercase tracking-wider">
+                        <span id="hudRoundText">HIỆP 1/3</span>
+                        <span>•</span>
+                        <span id="hudPoseName" class="text-white">CHỮ Y</span>
+                    </div>
+                    <!-- Wall Proximity Progress Bar -->
+                    <div class="w-full h-2.5 bg-slate-800 rounded-full mt-1.5 overflow-hidden border border-white/10">
+                        <div id="wallProgressBar" class="h-full w-0 bg-gradient-to-r from-cyan-400 via-amber-400 to-rose-500 transition-all duration-75"></div>
+                    </div>
+                </div>
+
+                <!-- P2 Score Card + Quick Controls -->
+                <div class="flex items-center gap-2 pointer-events-auto">
+                    <div id="hudP2Box" class="bg-slate-950/80 backdrop-blur-md px-3 py-2 md:px-5 md:py-2.5 rounded-2xl neon-border-pink flex items-center gap-3">
+                        <div class="text-right">
+                            <div class="text-[10px] md:text-xs font-bold uppercase tracking-wider text-pink-300">NGƯỜI CHƠI 2</div>
+                            <div id="hudP2Score" class="text-xl md:text-3xl font-black text-white leading-none">0</div>
+                        </div>
+                        <div class="w-3 h-8 rounded-full bg-pink-500 shadow-[0_0_10px_#ff007f]"></div>
+                    </div>
+
+                    <!-- Mute & Exit Buttons -->
+                    <button id="btnToggleSoundHud" onclick="toggleAudio()" title="Bật/Tắt âm thanh" class="p-2.5 md:p-3 rounded-xl bg-slate-900/90 border border-white/20 text-white hover:bg-slate-800 active:scale-95">
+                        <span id="soundIconHud">🔊</span>
+                    </button>
+                    <button onclick="abortToMenu()" title="Thoát về Menu" class="p-2.5 md:p-3 rounded-xl bg-rose-950/90 border border-rose-500/40 text-rose-200 hover:bg-rose-900 active:scale-95 font-bold text-xs md:text-sm">
+                        ✕
+                    </button>
+                </div>
+            </div>
+
+            <!-- Visual Clarity Mode Switcher & Live Fit Status Bar -->
+            <div class="pointer-events-auto max-w-4xl mx-auto w-full flex flex-wrap items-center justify-between gap-2 bg-slate-950/85 backdrop-blur-md px-3 py-1.5 rounded-2xl border border-white/15 text-xs font-bold shadow-lg">
+                <!-- 3 Visual Modes Quick Toggle -->
+                <div class="flex items-center gap-1">
+                    <span class="text-slate-400 hidden sm:inline mr-1">Hiển thị:</span>
+                    <button id="visModeCLEAR" onclick="setVisualMode('CLEAR')" class="px-2.5 py-1 rounded-lg bg-cyan-500 text-slate-950 font-black transition-all">
+                        👁️ Rõ nét
+                    </button>
+                    <button id="visModeCONTRAST" onclick="setVisualMode('CONTRAST')" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 transition-all">
+                        🌗 Tương phản cao
+                    </button>
+                    <button id="visModeJUMBO" onclick="setVisualMode('JUMBO')" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 transition-all">
+                        🦴 Khung xương to
+                    </button>
+                </div>
+
+                <!-- Live Fit Status Indicator -->
+                <div class="flex items-center gap-2 ml-auto sm:ml-0">
+                    <span id="liveFitBadgeP1" class="px-2.5 py-0.5 rounded-full bg-slate-800 border border-cyan-400/40 text-cyan-300">P1: 0%</span>
+                    <span id="liveFitBadgeP2" class="px-2.5 py-0.5 rounded-full bg-slate-800 border border-pink-400/40 text-pink-300">P2: 0%</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Pose Preview Guide Card (Top-Left/Bottom-Left Corner Reference) -->
+        <div id="poseGuideCard" class="hidden pointer-events-none fixed left-3 bottom-20 md:bottom-6 z-20 bg-slate-950/85 backdrop-blur-md border-2 border-amber-400/60 rounded-2xl p-2.5 shadow-2xl flex items-center gap-3">
+            <canvas id="poseGuideCanvas" width="110" height="84" class="rounded-xl bg-slate-900 border border-white/10"></canvas>
+            <div class="pr-2 max-w-[150px] md:max-w-[190px]">
+                <div class="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">TƯ THẾ MẪU</div>
+                <div id="guidePoseTitle" class="text-xs md:text-sm font-black text-white leading-tight mt-0.5">CHỮ Y</div>
+                <div id="guidePoseHint" class="text-[10px] md:text-[11px] text-slate-300 leading-snug mt-1">Giơ 2 tay lên cao!</div>
+            </div>
+        </div>
+
+        <!-- Center Banner Feedback (Countdown / Pass / Fail) -->
+        <div id="centerBanner" class="pointer-events-none fixed inset-0 z-20 flex items-center justify-center hidden">
+            <div id="bannerContent" class="px-8 py-5 rounded-3xl bg-slate-950/85 backdrop-blur-md border-2 border-amber-400 text-center transform scale-100 transition-transform shadow-2xl">
+                <div id="bannerTitle" class="text-4xl md:text-7xl font-black uppercase tracking-tight neon-text-gold text-amber-300">3</div>
+                <div id="bannerSub" class="text-sm md:text-xl font-bold text-white mt-1">CHUẨN BỊ TẠO DÁNG!</div>
+            </div>
+        </div>
+
+        <!-- Toast Notification (Non-blocking feedback when camera is blocked in sandbox/iframe) -->
+        <div id="toastBanner" class="pointer-events-none fixed top-24 left-1/2 -translate-x-1/2 z-50 hidden">
+            <div id="toastText" class="px-4 py-2 rounded-2xl bg-amber-500 text-slate-950 font-black text-xs md:text-sm shadow-2xl border-2 border-white">
+                Đã chuyển sang Chế độ Chơi Thử!
+            </div>
+        </div>
+
+        <!-- Interactive Touch Pose Pad for Simulation / Demo Mode (Supports 1P & 2P Touch + Drag) -->
+        <div id="simControlsBar" class="pointer-events-auto hidden fixed bottom-2 left-1/2 -translate-x-1/2 z-30 bg-slate-950/92 backdrop-blur-md border-2 border-cyan-400/50 p-2 md:p-3 rounded-2xl shadow-2xl w-[97vw] max-w-5xl">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2 px-1">
+                <div class="text-[11px] md:text-xs text-cyan-300 font-extrabold uppercase tracking-wider flex items-center gap-1.5">
+                    <span>🎮</span>
+                    <span id="simBarTitle">CHẾ ĐỘ CHƠI THỬ: Chạm chọn tư thế (hoặc phím 1-8) • Kéo nhân vật để dịch trái/phải</span>
+                </div>
+                <button id="btnAutoMatchToggle" onclick="toggleSimAutoMatch()" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/60 text-emerald-300 text-[11px] font-black transition-all active:scale-95">
+                    ✨ Tự động tạo dáng mẫu: TẮT
+                </button>
+            </div>
+
+            <!-- Dual / Single Player Pose Button Grids -->
+            <div id="simPadContainer" class="grid grid-cols-1 md:grid-cols-2 gap-2">
+                <!-- Player 1 Pose Pad -->
+                <div id="simPadP1" class="bg-cyan-950/40 border border-cyan-400/40 rounded-xl p-1.5">
+                    <div class="text-[10px] font-black text-cyan-300 uppercase mb-1 px-1 flex justify-between">
+                        <span>🔵 NGƯỜI CHƠI 1 (Phím 1-8)</span>
+                        <span id="simP1CurrentLabel" class="text-white">Đứng thẳng</span>
+                    </div>
+                    <div id="simButtonsP1" class="grid grid-cols-4 gap-1"></div>
+                </div>
+
+                <!-- Player 2 Pose Pad (Visible in 2P COOP Mode) -->
+                <div id="simPadP2" class="bg-pink-950/40 border border-pink-400/40 rounded-xl p-1.5">
+                    <div class="text-[10px] font-black text-pink-300 uppercase mb-1 px-1 flex justify-between">
+                        <span>🌸 NGƯỜI CHƠI 2 (Chạm chọn)</span>
+                        <span id="simP2CurrentLabel" class="text-white">Đứng thẳng</span>
+                    </div>
+                    <div id="simButtonsP2" class="grid grid-cols-4 gap-1"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== LOBBY / MAIN MENU OVERLAY ==================== -->
+    <div id="menuOverlay" class="pointer-events-auto fixed inset-0 z-40 bg-gradient-to-b from-[#070913]/95 via-[#0d1226]/95 to-[#070913]/98 backdrop-blur-md overflow-y-auto flex flex-col items-center justify-between p-4 md:p-8">
+        
+        <!-- Top Utility Bar -->
+        <div class="w-full max-w-4xl flex items-center justify-between relative z-50">
+            <div class="flex items-center gap-2 bg-white/5 border border-white/10 px-3 py-1.5 rounded-full text-xs font-semibold text-cyan-300">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+                <span>AI Motion & Demo Ready</span>
+            </div>
+            <div class="flex items-center gap-2">
+                <button type="button" onclick="openSetupModal()" class="pointer-events-auto cursor-pointer px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs md:text-sm font-bold text-amber-300 border border-amber-400/30 flex items-center gap-1.5">
+                    <span>📱</span> <span>Cách đặt ĐT</span>
+                </button>
+                <button type="button" id="btnMenuSound" onclick="toggleAudio()" class="pointer-events-auto cursor-pointer px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs md:text-sm font-bold text-white border border-white/15">
+                    🔊 Âm thanh: BẬT
+                </button>
+            </div>
+        </div>
+
+        <!-- Center Hero Title & Configuration -->
+        <div class="w-full max-w-3xl my-auto py-4 flex flex-col items-center text-center relative z-50">
+            <!-- TV Show Badge -->
+            <div class="inline-block px-4 py-1 rounded-full bg-gradient-to-r from-cyan-500/20 via-amber-500/20 to-pink-500/20 border border-amber-400/40 text-amber-300 text-xs md:text-sm font-extrabold uppercase tracking-widest mb-3 float-anim">
+                ★ GAMESHOW THỰC TẾ 2 NGƯỜI CHƠI ★
+            </div>
+
+            <h1 class="font-display text-4xl sm:text-6xl md:text-7xl font-black uppercase tracking-tight leading-none mb-2">
+                <span class="text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 via-white to-pink-400 drop-shadow-[0_4px_20px_rgba(0,243,255,0.4)]">
+                    NGƯỜI LỌT TƯỜNG
+                </span>
+            </h1>
+            <p class="text-slate-300 text-sm md:text-base max-w-xl mb-5">
+                Dùng camera điện thoại hoặc <b>Chế độ Chơi Thử cảm ứng</b> để tạo dáng khớp với lỗ khoét trên bức tường đang lao tới!
+            </p>
+
+            <!-- Instant Play Demo Banner CTA (Guaranteed 0-second launch) -->
+            <div class="w-full grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+                <button type="button" onclick="launchInstantDemo('COOP')" class="btn-gameshow cursor-pointer p-4 rounded-2xl bg-gradient-to-r from-amber-400 via-orange-400 to-amber-500 text-slate-950 font-black shadow-[0_0_30px_rgba(251,191,36,0.45)] border-2 border-white flex items-center justify-center gap-3 text-left">
+                    <span class="text-3xl">🎮</span>
+                    <div>
+                        <div class="text-sm md:text-base uppercase leading-tight">CHƠI THỬ NGAY (2 NGƯỜI)</div>
+                        <div class="text-[11px] font-bold text-slate-900/80">Vào ngay 0 giây • Không cần Camera</div>
+                    </div>
+                </button>
+                <button type="button" onclick="launchInstantDemo('VERSUS')" class="btn-gameshow cursor-pointer p-4 rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-500 text-slate-950 font-black shadow-[0_0_25px_rgba(52,211,153,0.35)] border-2 border-emerald-100 flex items-center justify-center gap-3 text-left">
+                    <span class="text-3xl">🕹️</span>
+                    <div>
+                        <div class="text-sm md:text-base uppercase leading-tight">CHƠI THỬ ĐỐI KHÁNG</div>
+                        <div class="text-[11px] font-bold text-slate-900/80">Thi đấu luân phiên • Không cần Camera</div>
+                    </div>
+                </button>
+            </div>
+
+            <!-- Camera Status & Quick Controls Card -->
+            <div class="w-full bg-slate-900/90 border border-white/15 rounded-3xl p-4 md:p-6 mb-5 shadow-2xl">
+                <div class="flex flex-col sm:flex-row items-center justify-between gap-3 pb-4 mb-4 border-b border-white/10">
+                    <div class="flex items-center gap-3 text-left">
+                        <div id="camStatusDot" class="w-10 h-10 rounded-2xl bg-cyan-500/20 border border-cyan-400/40 flex items-center justify-center text-xl">
+                            📷
+                        </div>
+                        <div>
+                            <div class="text-xs font-bold uppercase text-slate-400">Tùy chọn Camera & AI</div>
+                            <div id="camStatusText" class="text-sm md:text-base font-extrabold text-cyan-300">Sẵn sàng khởi động Camera</div>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap items-center justify-center gap-2">
+                        <button type="button" onclick="switchCameraFacing()" class="cursor-pointer px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/15 text-xs font-bold text-white flex items-center gap-1.5">
+                            <span>🔄</span> <span id="facingLabel">Cam Trước</span>
+                        </button>
+                        <button type="button" onclick="toggleMirror()" class="cursor-pointer px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/15 text-xs font-bold text-white flex items-center gap-1.5">
+                            <span>🪞</span> <span id="mirrorLabel">Lật gương: BẬT</span>
+                        </button>
+                        <button type="button" id="btnSimToggle" onclick="enableSimulationFallback(true)" class="cursor-pointer px-3 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-xs font-bold text-amber-300">
+                            ✅ Bật Giả Lập
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Framing Mode Selector (Full Body vs Upper Body) -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5">
+                    <button type="button" id="btnBodyFull" onclick="setFramingMode('FULL')" class="cursor-pointer p-3.5 rounded-2xl neon-border-cyan bg-cyan-950/40 text-left flex items-center gap-3 transition-all">
+                        <span class="text-2xl">🧍‍♂️</span>
+                        <div>
+                            <div class="text-sm font-black text-cyan-300">TOÀN THÂN (Chuẩn TV)</div>
+                            <div class="text-[11px] text-slate-300">Đặt ĐT cách 2.5 - 3m thấy cả chân & tay</div>
+                        </div>
+                    </button>
+                    <button type="button" id="btnBodyUpper" onclick="setFramingMode('UPPER')" class="cursor-pointer p-3.5 rounded-2xl border border-white/15 bg-slate-800/50 hover:bg-slate-800 text-left flex items-center gap-3 transition-all">
+                        <span class="text-2xl">🙆‍♂️</span>
+                        <div>
+                            <div class="text-sm font-black text-white">NỬA NGƯỜI TRÊN (Phòng hẹp)</div>
+                            <div class="text-[11px] text-slate-400">Đặt ĐT trên bàn cách 1.2 - 1.5m, chỉ xét tay & vai</div>
+                        </div>
+                    </button>
+                </div>
+
+                <!-- Visual Clarity Mode Selector on Menu -->
+                <div class="mb-5 text-left">
+                    <div class="text-xs font-extrabold uppercase tracking-wider text-slate-400 mb-2">Chế độ hình ảnh dễ nhìn (Có thể đổi nhanh khi đang chơi):</div>
+                    <div class="grid grid-cols-3 gap-2">
+                        <button type="button" id="menuVisCLEAR" onclick="setVisualMode('CLEAR')" class="cursor-pointer p-2.5 rounded-xl neon-border-cyan bg-cyan-950/50 text-center transition-all">
+                            <div class="text-lg">👁️</div>
+                            <div class="text-xs font-black text-cyan-300">Rõ nét</div>
+                            <div class="text-[10px] text-slate-300 hidden sm:block">Camera sáng + Bóng người</div>
+                        </button>
+                        <button type="button" id="menuVisCONTRAST" onclick="setVisualMode('CONTRAST')" class="cursor-pointer p-2.5 rounded-xl border border-white/15 bg-slate-800/50 hover:bg-slate-800 text-center transition-all">
+                            <div class="text-lg">🌗</div>
+                            <div class="text-xs font-black text-white">Tương phản cao</div>
+                            <div class="text-[10px] text-slate-400 hidden sm:block">Làm tối nền phòng rối</div>
+                        </button>
+                        <button type="button" id="menuVisJUMBO" onclick="setVisualMode('JUMBO')" class="cursor-pointer p-2.5 rounded-xl border border-white/15 bg-slate-800/50 hover:bg-slate-800 text-center transition-all">
+                            <div class="text-lg">🦴</div>
+                            <div class="text-xs font-black text-white">Khung xương to</div>
+                            <div class="text-[10px] text-slate-400 hidden sm:block">Nét dày cho trẻ nhỏ/đứng xa</div>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 2-Player Camera Game Mode Selection Buttons -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <!-- Mode 1: Co-op Split Screen with Camera -->
+                    <button type="button" onclick="startGame('COOP', true)" class="btn-gameshow cursor-pointer group p-5 rounded-2xl bg-gradient-to-br from-cyan-600 via-blue-700 to-indigo-900 border-2 border-cyan-300/70 shadow-[0_0_25px_rgba(0,243,255,0.3)] text-left flex flex-col justify-between">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="px-2.5 py-0.5 rounded-md bg-cyan-300 text-slate-950 text-[11px] font-black uppercase">CAMERA • CÙNG KHUNG HÌNH</span>
+                            <span class="text-2xl">👯‍♂️</span>
+                        </div>
+                        <div class="text-xl md:text-2xl font-black text-white mb-1">📷 ĐỒNG ĐỘI 2 NGƯỜI</div>
+                        <p class="text-xs text-cyan-100/90 leading-relaxed">
+                            Dùng Camera chia đôi màn hình (Trái: <span class="text-cyan-300 font-bold">P1 Xanh</span>, Phải: <span class="text-pink-300 font-bold">P2 Hồng</span>). Tự động chuyển Chơi Thử nếu chặn Cam.
+                        </p>
+                    </button>
+
+                    <!-- Mode 2: Versus Turn-based with Camera -->
+                    <button type="button" onclick="startGame('VERSUS', true)" class="btn-gameshow cursor-pointer group p-5 rounded-2xl bg-gradient-to-br from-pink-600 via-rose-700 to-purple-900 border-2 border-pink-300/70 shadow-[0_0_25px_rgba(255,0,127,0.3)] text-left flex flex-col justify-between">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="px-2.5 py-0.5 rounded-md bg-pink-300 text-slate-950 text-[11px] font-black uppercase">CAMERA • LUÂN PHIÊN 3 HIỆP</span>
+                            <span class="text-2xl">⚔️</span>
+                        </div>
+                        <div class="text-xl md:text-2xl font-black text-white mb-1">📷 ĐỐI KHÁNG TÍNH ĐIỂM</div>
+                        <p class="text-xs text-pink-100/90 leading-relaxed">
+                            Thi đấu luân phiên từng lượt (Lượt P1 → Lượt P2) qua 3 hiệp. Mỗi người chiếm trọn khung hình!
+                        </p>
+                    </button>
+                </div>
+            </div>
+        </div>
+        // --- 2. POSE DEFINITIONS (HOLES IN THE WALL + DEMO CONTROL POSES) ---
+        // Normalized local coordinates inside a player's bounding zone:
+        // x: -1 (left) to +1 (right), 0 is center spine
+        // y: -1 (top of head) to +1 (feet), 0 is hip/waist
+        const POSE_LIBRARY = [
+            {
+                id: 'Y_POSE',
+                shortName: 'Chữ Y',
+                icon: '🙌',
+                name: 'CHỮ Y CHIẾN THẮNG',
+                hint: 'Giơ cả 2 tay lên cao hình chữ Y!',
+                joints: {
+                    head: { x: 0, y: -0.68 },
+                    lShoulder: { x: -0.22, y: -0.45 },
+                    rShoulder: { x: 0.22, y: -0.45 },
+                    lElbow: { x: -0.48, y: -0.68 },
+                    rElbow: { x: 0.48, y: -0.68 },
+                    lWrist: { x: -0.72, y: -0.92 },
+                    rWrist: { x: 0.72, y: -0.92 },
+                    lHip: { x: -0.16, y: 0.05 },
+                    rHip: { x: 0.16, y: 0.05 },
+                    lKnee: { x: -0.18, y: 0.48 },
+                    rKnee: { x: 0.18, y: 0.48 },
+                    lAnkle: { x: -0.2, y: 0.9 },
+                    rAnkle: { x: 0.2, y: 0.9 }
+                }
+            },
+            {
+                id: 'T_POSE',
+                shortName: 'Chữ T',
+                icon: '✝️',
+                name: 'CHỮ T ĐẠI BÀNG',
+                hint: 'Dang rộng 2 tay sang ngang thẳng hàng với vai!',
+                joints: {
+                    head: { x: 0, y: -0.68 },
+                    lShoulder: { x: -0.22, y: -0.45 },
+                    rShoulder: { x: 0.22, y: -0.45 },
+                    lElbow: { x: -0.55, y: -0.45 },
+                    rElbow: { x: 0.55, y: -0.45 },
+                    lWrist: { x: -0.88, y: -0.45 },
+                    rWrist: { x: 0.88, y: -0.45 },
+                    lHip: { x: -0.16, y: 0.05 },
+                    rHip: { x: 0.16, y: 0.05 },
+                    lKnee: { x: -0.18, y: 0.48 },
+                    rKnee: { x: 0.18, y: 0.48 },
+                    lAnkle: { x: -0.2, y: 0.9 },
+                    rAnkle: { x: 0.2, y: 0.9 }
+                }
+            },
+            {
+                id: 'SUPERMAN',
+                shortName: 'Siêu nhân',
+                icon: '🦸',
+                name: 'SIÊU NHÂN BAY',
+                hint: 'Tay phải đấm thẳng lên trời, tay trái chống hông!',
+                joints: {
+                    head: { x: 0.05, y: -0.68 },
+                    lShoulder: { x: -0.2, y: -0.45 },
+                    rShoulder: { x: 0.24, y: -0.45 },
+                    lElbow: { x: -0.45, y: -0.22 },
+                    rElbow: { x: 0.35, y: -0.72 },
+                    lWrist: { x: -0.22, y: 0.02 },
+                    rWrist: { x: 0.42, y: -0.96 },
+                    lHip: { x: -0.16, y: 0.05 },
+                    rHip: { x: 0.16, y: 0.05 },
+                    lKnee: { x: -0.22, y: 0.48 },
+                    rKnee: { x: 0.22, y: 0.48 },
+                    lAnkle: { x: -0.26, y: 0.9 },
+                    rAnkle: { x: 0.26, y: 0.9 }
+                }
+            },
+            {
+                id: 'SQUAT',
+                shortName: 'Ngồi xổm',
+                icon: '🏋️',
+                name: 'NGỒI XỔM NEON',
+                hint: 'Hạ thấp trọng tâm và đưa 2 tay ra phía trước!',
+                joints: {
+                    head: { x: 0, y: -0.32 },
+                    lShoulder: { x: -0.22, y: -0.1 },
+                    rShoulder: { x: 0.22, y: -0.1 },
+                    lElbow: { x: -0.45, y: -0.18 },
+                    rElbow: { x: 0.45, y: -0.18 },
+                    lWrist: { x: -0.35, y: -0.32 },
+                    rWrist: { x: 0.35, y: -0.32 },
+                    lHip: { x: -0.2, y: 0.35 },
+                    rHip: { x: 0.2, y: 0.35 },
+                    lKnee: { x: -0.42, y: 0.52 },
+                    rKnee: { x: 0.42, y: 0.52 },
+                    lAnkle: { x: -0.32, y: 0.9 },
+                    rAnkle: { x: 0.32, y: 0.9 }
+                }
+            },
+            {
+                id: 'NINJA',
+                shortName: 'Ninja',
+                icon: '🥷',
+                name: 'VÕ SĨ NINJA',
+                hint: 'Một tay giơ cao đỡ đòn, một tay chém ngang!',
+                joints: {
+                    head: { x: -0.05, y: -0.66 },
+                    lShoulder: { x: -0.24, y: -0.44 },
+                    rShoulder: { x: 0.2, y: -0.44 },
+                    lElbow: { x: -0.52, y: -0.65 },
+                    rElbow: { x: 0.52, y: -0.35 },
+                    lWrist: { x: -0.32, y: -0.88 },
+                    rWrist: { x: 0.85, y: -0.25 },
+                    lHip: { x: -0.18, y: 0.05 },
+                    rHip: { x: 0.18, y: 0.05 },
+                    lKnee: { x: -0.38, y: 0.46 },
+                    rKnee: { x: 0.35, y: 0.5 },
+                    lAnkle: { x: -0.48, y: 0.9 },
+                    rAnkle: { x: 0.45, y: 0.9 }
+                }
+            },
+            {
+                id: 'STAR',
+                shortName: 'Ngôi sao',
+                icon: '⭐',
+                name: 'NGÔI SAO RỰC RỠ',
+                hint: 'Dang rộng cả 2 tay và 2 chân hình ngôi sao 5 cánh!',
+                joints: {
+                    head: { x: 0, y: -0.68 },
+                    lShoulder: { x: -0.22, y: -0.45 },
+                    rShoulder: { x: 0.22, y: -0.45 },
+                    lElbow: { x: -0.52, y: -0.62 },
+                    rElbow: { x: 0.52, y: -0.62 },
+                    lWrist: { x: -0.82, y: -0.78 },
+                    rWrist: { x: 0.82, y: -0.78 },
+                    lHip: { x: -0.18, y: 0.05 },
+                    rHip: { x: 0.18, y: 0.05 },
+                    lKnee: { x: -0.36, y: 0.48 },
+                    rKnee: { x: 0.36, y: 0.48 },
+                    lAnkle: { x: -0.55, y: 0.9 },
+                    rAnkle: { x: 0.55, y: 0.9 }
+                }
+            },
+            {
+                id: 'LEAN_LEFT',
+                shortName: 'Nghiêng trái',
+                icon: '↙️',
+                name: 'NGHIÊNG NGƯỜI TRÁI',
+                hint: 'Nghiêng toàn thân sang trái và đưa tay giữ thăng bằng!',
+                joints: {
+                    head: { x: -0.34, y: -0.62 },
+                    lShoulder: { x: -0.44, y: -0.38 },
+                    rShoulder: { x: -0.06, y: -0.46 },
+                    lElbow: { x: -0.72, y: -0.25 },
+                    rElbow: { x: 0.26, y: -0.62 },
+                    lWrist: { x: -0.88, y: -0.1 },
+                    rWrist: { x: 0.52, y: -0.78 },
+                    lHip: { x: -0.22, y: 0.05 },
+                    rHip: { x: 0.12, y: 0.05 },
+                    lKnee: { x: -0.24, y: 0.48 },
+                    rKnee: { x: 0.28, y: 0.48 },
+                    lAnkle: { x: -0.22, y: 0.9 },
+                    rAnkle: { x: 0.42, y: 0.9 }
+                }
+            },
+            {
+                id: 'FLAMINGO',
+                shortName: 'Lò cò',
+                icon: '🦩',
+                name: 'CHIM HỒNG HẠC LÒ CÒ',
+                hint: 'Co một chân lên và dang 2 cánh tay thăng bằng!',
+                joints: {
+                    head: { x: 0, y: -0.68 },
+                    lShoulder: { x: -0.22, y: -0.45 },
+                    rShoulder: { x: 0.22, y: -0.45 },
+                    lElbow: { x: -0.52, y: -0.35 },
+                    rElbow: { x: 0.52, y: -0.35 },
+                    lWrist: { x: -0.8, y: -0.52 },
+                    rWrist: { x: 0.8, y: -0.52 },
+                    lHip: { x: -0.16, y: 0.05 },
+                    rHip: { x: 0.16, y: 0.05 },
+                    lKnee: { x: -0.16, y: 0.48 },
+                    rKnee: { x: 0.45, y: 0.25 },
+                    lAnkle: { x: -0.16, y: 0.9 },
+                    rAnkle: { x: 0.15, y: 0.46 }
+                }
+            }
+        ];
+
+        // Neutral standing pose for initial demo character state
+        const STANDING_NEUTRAL_POSE = {
+            id: 'STANDING',
+            shortName: 'Đứng thẳng',
+            icon: '🧍',
+            name: 'ĐỨNG THẲNG',
+            joints: {
+                head: { x: 0, y: -0.68 },
+                lShoulder: { x: -0.22, y: -0.45 },
+                rShoulder: { x: 0.22, y: -0.45 },
+                lElbow: { x: -0.28, y: -0.15 },
+                rElbow: { x: 0.28, y: -0.15 },
+                lWrist: { x: -0.3, y: 0.15 },
+                rWrist: { x: 0.3, y: 0.15 },
+                lHip: { x: -0.16, y: 0.05 },
+                rHip: { x: 0.16, y: 0.05 },
+                lKnee: { x: -0.18, y: 0.48 },
+                rKnee: { x: 0.18, y: 0.48 },
+                lAnkle: { x: -0.2, y: 0.9 },
+                rAnkle: { x: 0.2, y: 0.9 }
+            }
+        };
+
+        // --- 3. GLOBAL APPLICATION STATE ---
+        const state = {
+            screen: 'MENU', // 'MENU' | 'COUNTDOWN' | 'WALL_APPROACH' | 'RESULT_FLASH' | 'SUMMARY'
+            gameMode: 'COOP', // 'COOP' (2P simultaneous) | 'VERSUS' (2P turn-based)
+            framingMode: 'FULL', // 'FULL' | 'UPPER'
+            visualMode: 'CLEAR', // 'CLEAR' | 'CONTRAST' | 'JUMBO'
+            
+            // Camera & AI State
+            cameraReady: false,
+            simulationMode: false,
+            simAutoMatch: false,
+            facingMode: 'user', // 'user' | 'environment'
+            mirror: true,
+            stream: null,
+            poseDetector: null,
+            isProcessingFrame: false,
+
+            // Tracked Normalized Skeletons for P1 (Left) and P2 (Right or Solo)
+            player1Pose: null,
+            player2Pose: null,
+            simPoseIdP1: 'STANDING',
+            simPoseIdP2: 'STANDING',
+            simCenterXP1: 0.26,
+            simCenterXP2: 0.74,
+            draggingPlayer: 0, // 0 = none, 1 = P1, 2 = P2
+
+            // Match Progression
+            totalRounds: 3,
+            currentRound: 1,
+            activeTurnPlayer: 1, // Used in VERSUS mode (1 or 2)
+            p1Score: 0,
+            p2Score: 0,
+            p1Passes: 0,
+            p2Passes: 0,
+
+            // Current Wall State
+            wallPoseP1: POSE_LIBRARY[0],
+            wallPoseP2: POSE_LIBRARY[1],
+            wallProgress: 0, // 0.0 (far away) -> 1.0 (impact plane)
+            wallDurationMs: 6500, // 6.5 seconds per wall
+            wallStartTime: 0,
+            lastTickStep: 0,
+            countdownTimerId: null,
+
+            // Evaluation & Visual Effects
+            p1Accuracy: 0,
+            p2Accuracy: 0,
+            p1LiveCollisions: [],
+            p2LiveCollisions: [],
+            p1Collisions: [], // list of joint names that missed the cutout at impact
+            p2Collisions: [],
+            particles: [],
+            bestSnapshotDataUrl: '',
+            bestSnapshotLabel: '',
+            bestSnapshotScore: -1
+        };
+
+        // DOM Elements
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const video = document.getElementById('webcamVideo');
+        const guideCanvas = document.getElementById('poseGuideCanvas');
+        const guideCtx = guideCanvas ? guideCanvas.getContext('2d') : null;
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        function showToast(msg) {
+            const toast = document.getElementById('toastBanner');
+            const text = document.getElementById('toastText');
+            if (!toast || !text) return;
+            text.textContent = msg;
+            toast.classList.remove('hidden');
+            clearTimeout(toast._hideTimer);
+            toast._hideTimer = setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 3200);
+        }
+
+        // --- 4. CAMERA & MEDIAPIPE POSE SETUP (WITH 3-SECOND SANDBOX TIMEOUT) ---
+        async function initCamera() {
+            const statusText = document.getElementById('camStatusText');
+            const statusDot = document.getElementById('camStatusDot');
+            statusText.textContent = 'Đang kết nối Camera (tối đa 3s)...';
+
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                enableSimulationFallback(true);
+                showToast('Trình duyệt không hỗ trợ Camera — Đã bật Chế độ Chơi Thử!');
+                return;
+            }
+
+            try {
+                if (state.stream) {
+                    state.stream.getTracks().forEach(t => t.stop());
+                }
+
+                const constraints = {
+                    audio: false,
+                    video: {
+                        facingMode: state.facingMode,
+                        width: { ideal: 1280 },
+                        height: { ideal: 720 }
+                    }
+                };
+
+                // Race getUserMedia against a 3-second timeout so sandboxed iframes never hang
+                const timeoutPromise = new Promise((_, reject) =>
+                    setTimeout(() => reject(new Error('Camera timeout')), 3000)
+                );
+
+                state.stream = await Promise.race([
+                    navigator.mediaDevices.getUserMedia(constraints),
+                    timeoutPromise
+                ]);
+
+                video.srcObject = state.stream;
+                await video.play();
+
+                state.cameraReady = true;
+                state.simulationMode = false;
+                statusText.textContent = 'Camera đã sẵn sàng! AI đang hoạt động';
+                statusText.className = 'text-sm md:text-base font-extrabold text-emerald-400';
+                statusDot.textContent = '✅';
+
+                initMediaPipePose();
+            } catch (err) {
+                console.warn('Camera blocked/unavailable, switching cleanly to Demo Mode:', err);
+                enableSimulationFallback(true);
+                showToast('Camera bị chặn/không có sẵn — Đã chuyển sang Chế độ Chơi Thử!');
+            }
+        }
+
+        const sfx = new SoundFX();
+
+        function toggleAudio() {
+            sfx.enabled = !sfx.enabled;
+            const hudIcon = document.getElementById('soundIconHud');
+            const menuBtn = document.getElementById('btnMenuSound');
+            if (hudIcon) hudIcon.textContent = sfx.enabled ? '🔊' : '🔇';
+            if (menuBtn) menuBtn.textContent = sfx.enabled ? '🔊 Âm thanh: BẬT' : '🔇 Âm thanh: TẮT';
+            if (sfx.enabled) sfx.playBeep(false);
+        }
+
+        // --- 2. POSE DEFINITIONS (HOLES IN THE WALL) ---
+        // Normalized local coordinates inside a player's bounding zone:
+        // x: -1 (left) to +1 (right), 0 is center spine
+        // y: -1 (top of head) to +1 (feet), 0 is hip/waist
+        const POSE_LIBRARY = [
+            {
+                id: 'Y_POSE',
+                name: 'CHỮ Y CHIẾN THẮNG',
+                hint: 'Giơ cả 2 tay lên cao hình chữ Y!',
+                // Normalized target joints relative to player center & height
+                joints: {
+                    head: { x: 0, y: -0.68 },
+                    lShoulder: { x: -0.22, y: -0.45 },
+                    rShoulder: { x: 0.22, y: -0.45 },
+                    lElbow: { x: -0.48, y: -0.68 },
+                    rElbow: { x: 0.48, y: -0.68 },
+                    lWrist: { x: -0.72, y: -0.92 },
+                    rWrist: { x: 0.72, y: -0.92 },
+                    lHip: { x: -0.16, y: 0.05 },
+                    rHip: { x: 0.16, y: 0.05 },
+                    lKnee: { x: -0.18, y: 0.48 },
+                    rKnee: { x: 0.18, y: 0.48 },
+                    lAnkle: { x: -0.2, y: 0.9 },
+                    rAnkle: { x: 0.2, y: 0.9 }
+                }
+            },
+            {
+                id: 'T_POSE',
+                name: 'CHỮ T ĐẠI BÀNG',
+                hint: 'Dang rộng 2 tay sang ngang thẳng hàng với vai!',
+                joints: {
+                    head: { x: 0, y: -0.68 },
+                    lShoulder: { x: -0.22, y: -0.45 },
+                    rShoulder: { x: 0.22, y: -0.45 },
+                    lElbow: { x: -0.55, y: -0.45 },
+                    rElbow: { x: 0.55, y: -0.45 },
+                    lWrist: { x: -0.88, y: -0.45 },
+                    rWrist: { x: 0.88, y: -0.45 },
+                    lHip: { x: -0.16, y: 0.05 },
+                    rHip: { x: 0.16, y: 0.05 },
+                    lKnee: { x: -0.18, y: 0.48 },
+                    rKnee: { x: 0.18, y: 0.48 },
+                    lAnkle: { x: -0.2, y: 0.9 },
+                    rAnkle: { x: 0.2, y: 0.9 }
+                }
+            },
+            {
+                id: 'SUPERMAN',
+                name: 'SIÊU NHÂN BAY',
+                hint: 'Tay phải đấm thẳng lên trời, tay trái chống hông!',
+                joints: {
+                    head: { x: 0.05, y: -0.68 },
+                    lShoulder: { x: -0.2, y: -0.45 },
+                    rShoulder: { x: 0.24, y: -0.45 },
+                    lElbow: { x: -0.45, y: -0.22 },
+                    rElbow: { x: 0.35, y: -0.72 },
+                    lWrist: { x: -0.22, y: 0.02 },
+                    rWrist: { x: 0.42, y: -0.96 },
+                    lHip: { x: -0.16, y: 0.05 },
+                    rHip: { x: 0.16, y: 0.05 },
+                    lKnee: { x: -0.22, y: 0.48 },
+                    rKnee: { x: 0.22, y: 0.48 },
+                    lAnkle: { x: -0.26, y: 0.9 },
+                    rAnkle: { x: 0.26, y: 0.9 }
+                }
+            },
+            {
+                id: 'SQUAT',
+                name: 'NGỒI XỔM NEON',
+                hint: 'Hạ thấp trọng tâm và đưa 2 tay ra phía trước!',
+                joints: {
+                    head: { x: 0, y: -0.32 },
+                    lShoulder: { x: -0.22, y: -0.1 },
+                    rShoulder: { x: 0.22, y: -0.1 },
+                    lElbow: { x: -0.45, y: -0.18 },
+                    rElbow: { x: 0.45, y: -0.18 },
+                    lWrist: { x: -0.35, y: -0.32 },
+                    rWrist: { x: 0.35, y: -0.32 },
+                    lHip: { x: -0.2, y: 0.35 },
+                    rHip: { x: 0.2, y: 0.35 },
+                    lKnee: { x: -0.42, y: 0.52 },
+                    rKnee: { x: 0.42, y: 0.52 },
+                    lAnkle: { x: -0.32, y: 0.9 },
+                    rAnkle: { x: 0.32, y: 0.9 }
+                }
+            },
+            {
+                id: 'NINJA',
+                name: 'VÕ SĨ NINJA',
+                hint: 'Một tay giơ cao đỡ đòn, một tay chém ngang!',
+                joints: {
+                    head: { x: -0.05, y: -0.66 },
+                    lShoulder: { x: -0.24, y: -0.44 },
+                    rShoulder: { x: 0.2, y: -0.44 },
+                    lElbow: { x: -0.52, y: -0.65 },
+                    rElbow: { x: 0.52, y: -0.35 },
+                    lWrist: { x: -0.32, y: -0.88 },
+                    rWrist: { x: 0.85, y: -0.25 },
+                    lHip: { x: -0.18, y: 0.05 },
+                    rHip: { x: 0.18, y: 0.05 },
+                    lKnee: { x: -0.38, y: 0.46 },
+                    rKnee: { x: 0.35, y: 0.5 },
+                    lAnkle: { x: -0.48, y: 0.9 },
+                    rAnkle: { x: 0.45, y: 0.9 }
+                }
+            },
+            {
+                id: 'STAR',
+                name: 'NGÔI SAO RỰC RỠ',
+                hint: 'Dang rộng cả 2 tay và 2 chân hình ngôi sao 5 cánh!',
+                joints: {
+                    head: { x: 0, y: -0.68 },
+                    lShoulder: { x: -0.22, y: -0.45 },
+                    rShoulder: { x: 0.22, y: -0.45 },
+                    lElbow: { x: -0.52, y: -0.62 },
+                    rElbow: { x: 0.52, y: -0.62 },
+                    lWrist: { x: -0.82, y: -0.78 },
+                    rWrist: { x: 0.82, y: -0.78 },
+                    lHip: { x: -0.18, y: 0.05 },
+                    rHip: { x: 0.18, y: 0.05 },
+                    lKnee: { x: -0.36, y: 0.48 },
+                    rKnee: { x: 0.36, y: 0.48 },
+                    lAnkle: { x: -0.55, y: 0.9 },
+                    rAnkle: { x: 0.55, y: 0.9 }
+                }
+            }
+        ];
+
+        // --- 3. GLOBAL APPLICATION STATE ---
+        const state = {
+            screen: 'MENU', // 'MENU' | 'COUNTDOWN' | 'WALL_APPROACH' | 'RESULT_FLASH' | 'SUMMARY'
+            gameMode: 'COOP', // 'COOP' (2P simultaneous) | 'VERSUS' (2P turn-based)
+            framingMode: 'FULL', // 'FULL' | 'UPPER'
+            visualMode: 'CLEAR', // 'CLEAR' | 'CONTRAST' | 'JUMBO'
+            
+            // Camera & AI State
+            cameraReady: false,
+            simulationMode: false,
+            facingMode: 'user', // 'user' | 'environment'
+            mirror: true,
+            stream: null,
+            poseDetector: null,
+            isProcessingFrame: false,
+
+            // Tracked Normalized Skeletons for P1 (Left) and P2 (Right or Solo)
+            // Each player object: { active: bool, joints: { head, lShoulder, ... }, simulatedPoseId: string }
+            player1Pose: null,
+            player2Pose: null,
+            simPoseId: 'Y_POSE',
+
+            // Match Progression
+            totalRounds: 3,
+            currentRound: 1,
+            activeTurnPlayer: 1, // Used in VERSUS mode (1 or 2)
+            p1Score: 0,
+            p2Score: 0,
+            p1Passes: 0,
+            p2Passes: 0,
+
+            // Current Wall State
+            wallPoseP1: POSE_LIBRARY[0],
+            wallPoseP2: POSE_LIBRARY[1],
+            wallProgress: 0, // 0.0 (far away) -> 1.0 (impact plane)
+            wallDurationMs: 6500, // 6.5 seconds per wall
+            wallStartTime: 0,
+            lastTickStep: 0,
+
+            // Evaluation & Visual Effects
+            p1Accuracy: 0,
+            p2Accuracy: 0,
+            p1LiveCollisions: [],
+            p2LiveCollisions: [],
+            p1Collisions: [], // list of joint names that missed the cutout at impact
+            p2Collisions: [],
+            particles: [],
+            bestSnapshotDataUrl: '',
+            bestSnapshotLabel: '',
+            bestSnapshotScore: -1
+        };
+
+        // DOM Elements
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const video = document.getElementById('webcamVideo');
+        const guideCanvas = document.getElementById('poseGuideCanvas');
+        const guideCtx = guideCanvas ? guideCanvas.getContext('2d') : null;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // --- 4. CAMERA & MEDIAPIPE POSE SETUP ---
+        async function initCamera() {
+            const statusText = document.getElementById('camStatusText');
+            const statusDot = document.getElementById('camStatusDot');
+            statusText.textContent = 'Đang kết nối Camera...';
+
+            try {
+                if (state.stream) {
+                    state.stream.getTracks().forEach(t => t.stop());
+                }
+
+                const constraints = {
+                    audio: false,
+                    video: {
+                        facingMode: state.facingMode,
+                        width: { ideal: 1280 },
+                        height: { ideal: 720 }
+                    }
+                };
+
+                state.stream = await navigator.mediaDevices.getUserMedia(constraints);
+                video.srcObject = state.stream;
+                await video.play();
+
+                state.cameraReady = true;
+                state.simulationMode = false;
+                statusText.textContent = 'Camera đã sẵn sàng! AI đang hoạt động';
+                statusText.className = 'text-sm md:text-base font-extrabold text-emerald-400';
+                statusDot.textContent = '✅';
+
+                initMediaPipePose();
+            } catch (err) {
+                console.warn('Camera access failed or denied, switching to Simulation Fallback:', err);
+                enableSimulationFallback();
+            }
+        }
+
+        function initMediaPipePose() {
+            if (state.poseDetector || typeof Pose === 'undefined') return;
+
+            try {
+                state.poseDetector = new Pose({
+                    locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${file}`
+                });
+
+                state.poseDetector.setOptions({
+        // --- 5. SIMULATION / DEMO MODE (INDEPENDENT TOUCH & KEYBOARD CONTROL) ---
+        function enableSimulationFallback(showFeedback = false) {
+            state.simulationMode = true;
+            state.cameraReady = false;
+            const statusText = document.getElementById('camStatusText');
+            const statusDot = document.getElementById('camStatusDot');
+            if (statusText) {
+                statusText.textContent = 'Chế độ Chơi Thử (Chạm nút hoặc phím 1-8)';
+                statusText.className = 'text-sm md:text-base font-extrabold text-amber-300';
+            }
+            if (statusDot) statusDot.textContent = '🎮';
+            buildSimTouchPads();
+            updateSimulatedSkeletons();
+            if (showFeedback && state.screen === 'MENU') {
+                showToast('Đã bật Chế độ Chơi Thử! Bấm nút vàng ở trên để vào chơi ngay.');
+            }
+        }
+
+        // Launch Demo Mode immediately in 0ms without touching getUserMedia or CDN
+        function launchInstantDemo(mode) {
+            enableSimulationFallback(false);
+            startGame(mode, false);
+        }
+
+        function setSimulatedPose(poseId, playerNum = 1) {
+            state.simAutoMatch = false;
+            updateAutoMatchButtonUI();
+            if (playerNum === 2) {
+                state.simPoseIdP2 = poseId;
+            } else {
+                state.simPoseIdP1 = poseId;
+            }
+            updateSimulatedSkeletons();
+            highlightActiveSimButtons();
+            sfx.playTone(playerNum === 2 ? 720 : 580, 'sine', 0.08, 0.15);
+        }
+
+        function toggleSimAutoMatch() {
+            state.simAutoMatch = !state.simAutoMatch;
+            updateAutoMatchButtonUI();
+            if (state.simAutoMatch) {
+                if (state.gameMode === 'COOP') {
+                    state.simPoseIdP1 = state.wallPoseP1.id;
+                    state.simPoseIdP2 = state.wallPoseP2.id;
+                } else {
+                    const target = state.activeTurnPlayer === 1 ? state.wallPoseP1 : state.wallPoseP2;
+                    state.simPoseIdP1 = target.id;
+                }
+                updateSimulatedSkeletons();
+                highlightActiveSimButtons();
+                sfx.playTone(880, 'triangle', 0.12, 0.18);
+            }
+        }
+
+        function updateAutoMatchButtonUI() {
+            const btn = document.getElementById('btnAutoMatchToggle');
+            if (!btn) return;
+            if (state.simAutoMatch) {
+                btn.textContent = '✨ Tự động tạo dáng mẫu: BẬT';
+                btn.className = 'px-2.5 py-1 rounded-lg bg-emerald-400 text-slate-950 border border-white text-[11px] font-black shadow-[0_0_12px_rgba(52,211,153,0.6)] transition-all active:scale-95';
+            } else {
+                btn.textContent = '✨ Tự động tạo dáng mẫu: TẮT';
+                btn.className = 'px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/60 text-emerald-300 text-[11px] font-black transition-all active:scale-95';
+            }
+        }
+
+        function buildSimTouchPads() {
+            const p1Grid = document.getElementById('simButtonsP1');
+            const p2Grid = document.getElementById('simButtonsP2');
+            if (!p1Grid || !p2Grid) return;
+
+            const renderButtons = (container, playerNum) => {
+                container.innerHTML = '';
+                POSE_LIBRARY.forEach((pose, idx) => {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.dataset.poseId = pose.id;
+                    btn.dataset.player = String(playerNum);
+                    btn.className = 'sim-pose-btn cursor-pointer px-1.5 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 active:scale-95 border border-white/15 text-[11px] font-bold text-white flex flex-col items-center justify-center leading-tight transition-all';
+                    btn.innerHTML = `<span class="text-sm md:text-base">${pose.icon}</span><span class="truncate max-w-full mt-0.5">${pose.shortName}</span>`;
+                    btn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        setSimulatedPose(pose.id, playerNum);
+                    });
+                    container.appendChild(btn);
+                });
+            };
+
+            renderButtons(p1Grid, 1);
+            renderButtons(p2Grid, 2);
+            highlightActiveSimButtons();
+        }
+
+        function highlightActiveSimButtons() {
+            const allBtns = document.querySelectorAll('.sim-pose-btn');
+            allBtns.forEach(btn => {
+                const pNum = parseInt(btn.dataset.player, 10);
+                const pid = btn.dataset.poseId;
+                const activeId = pNum === 1 ? state.simPoseIdP1 : state.simPoseIdP2;
+                if (pid === activeId) {
+                    btn.className = pNum === 1
+                        ? 'sim-pose-btn cursor-pointer px-1.5 py-1.5 rounded-lg bg-cyan-400 text-slate-950 font-black border-2 border-white shadow-[0_0_12px_rgba(0,243,255,0.6)] text-[11px] flex flex-col items-center justify-center leading-tight transition-all'
+                        : 'sim-pose-btn cursor-pointer px-1.5 py-1.5 rounded-lg bg-pink-500 text-white font-black border-2 border-white shadow-[0_0_12px_rgba(255,0,127,0.6)] text-[11px] flex flex-col items-center justify-center leading-tight transition-all';
+                } else {
+                    btn.className = 'sim-pose-btn cursor-pointer px-1.5 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 active:scale-95 border border-white/15 text-[11px] font-bold text-white flex flex-col items-center justify-center leading-tight transition-all';
+                }
+            });
+
+            const p1Obj = [STANDING_NEUTRAL_POSE, ...POSE_LIBRARY].find(p => p.id === state.simPoseIdP1) || STANDING_NEUTRAL_POSE;
+            const p2Obj = [STANDING_NEUTRAL_POSE, ...POSE_LIBRARY].find(p => p.id === state.simPoseIdP2) || STANDING_NEUTRAL_POSE;
+            const lbl1 = document.getElementById('simP1CurrentLabel');
+            const lbl2 = document.getElementById('simP2CurrentLabel');
+            if (lbl1) lbl1.textContent = `${p1Obj.icon} ${p1Obj.shortName}`;
+            if (lbl2) lbl2.textContent = `${p2Obj.icon} ${p2Obj.shortName}`;
+        }
+
+        function updateSimulatedSkeletons() {
+            const allPoses = [STANDING_NEUTRAL_POSE, ...POSE_LIBRARY];
+            const p1Template = allPoses.find(p => p.id === state.simPoseIdP1) || STANDING_NEUTRAL_POSE;
+            const p2Template = allPoses.find(p => p.id === state.simPoseIdP2) || STANDING_NEUTRAL_POSE;
+
+            // Subtle breathing sway so simulated characters look alive
+            const swayX = Math.sin(performance.now() * 0.004) * 0.006;
+            const swayY = Math.cos(performance.now() * 0.005) * 0.005;
+
+            const center1 = state.gameMode === 'COOP' ? state.simCenterXP1 : (state.simCenterXP1 > 0.45 ? state.simCenterXP1 : 0.5);
+
+            state.player1Pose = {
+                rawCenterX: center1 + swayX,
+                rawCenterY: 0.52 + swayY,
+                scale: 0.28,
+                joints: JSON.parse(JSON.stringify(p1Template.joints))
+            };
+
+            state.player2Pose = {
+                rawCenterX: state.simCenterXP2 - swayX,
+                rawCenterY: 0.52 + swayY,
+                scale: 0.28,
+                joints: JSON.parse(JSON.stringify(p2Template.joints))
+            };
+        }
+
+        // Touch & Mouse Drag on Canvas to move simulated player horizontally
+        function handleCanvasPointerDown(clientX, clientY) {
+            if (!state.simulationMode || state.screen === 'MENU') return;
+            const nx = clientX / canvas.width;
+            if (state.gameMode === 'COOP') {
+                const d1 = Math.abs(nx - state.simCenterXP1);
+                const d2 = Math.abs(nx - state.simCenterXP2);
+                state.draggingPlayer = d1 <= d2 ? 1 : 2;
+            } else {
+                state.draggingPlayer = 1;
+            }
+            handleCanvasPointerMove(clientX);
+        }
+
+        function handleCanvasPointerMove(clientX) {
+            if (!state.draggingPlayer || !state.simulationMode) return;
+            const nx = Math.max(0.12, Math.min(0.88, clientX / canvas.width));
+            if (state.gameMode === 'COOP') {
+                if (state.draggingPlayer === 1) {
+                    state.simCenterXP1 = Math.min(0.45, nx);
+                } else {
+                    state.simCenterXP2 = Math.max(0.55, nx);
+                }
+            } else {
+                state.simCenterXP1 = nx;
+            }
+            updateSimulatedSkeletons();
+        }
+
+        function handleCanvasPointerUp() {
+            state.draggingPlayer = 0;
+        }
+
+        canvas.addEventListener('mousedown', (e) => handleCanvasPointerDown(e.clientX, e.clientY));
+        window.addEventListener('mousemove', (e) => handleCanvasPointerMove(e.clientX));
+        window.addEventListener('mouseup', handleCanvasPointerUp);
+
+        canvas.addEventListener('touchstart', (e) => {
+            if (e.touches.length > 0) {
+                handleCanvasPointerDown(e.touches[0].clientX, e.touches[0].clientY);
+            }
+        }, { passive: true });
+        window.addEventListener('touchmove', (e) => {
+            if (state.draggingPlayer && e.touches.length > 0) {
+                handleCanvasPointerMove(e.touches[0].clientX);
+            }
+        }, { passive: true });
+        window.addEventListener('touchend', handleCanvasPointerUp);
+
+        // Keyboard shortcuts 1-8 for Simulation Mode
+        window.addEventListener('keydown', (e) => {
+            if (!state.simulationMode) return;
+            const idx = parseInt(e.key, 10) - 1;
+            if (idx >= 0 && idx < POSE_LIBRARY.length) {
+                setSimulatedPose(POSE_LIBRARY[idx].id, 1);
+            }
+        });
+
+        // --- 6. MENU & SETTINGS ACTIONS ---
+        function switchCameraFacing() {
+            state.facingMode = (state.facingMode === 'user') ? 'environment' : 'user';
+            document.getElementById('facingLabel').textContent = state.facingMode === 'user' ? 'Cam Trước' : 'Cam Sau';
+            // Auto disable mirror for rear camera
+            state.mirror = (state.facingMode === 'user');
+            document.getElementById('mirrorLabel').textContent = `Lật gương: ${state.mirror ? 'BẬT' : 'TẮT'}`;
+            initCamera();
+        }
+
+        function toggleMirror() {
+            state.mirror = !state.mirror;
+            document.getElementById('mirrorLabel').textContent = `Lật gương: ${state.mirror ? 'BẬT' : 'TẮT'}`;
+        }
+
+        function setFramingMode(mode) {
+            state.framingMode = mode;
+            const btnFull = document.getElementById('btnBodyFull');
+            const btnUpper = document.getElementById('btnBodyUpper');
+            if (mode === 'FULL') {
+                btnFull.className = 'p-3.5 rounded-2xl neon-border-cyan bg-cyan-950/40 text-left flex items-center gap-3 transition-all';
+                btnUpper.className = 'p-3.5 rounded-2xl border border-white/15 bg-slate-800/50 hover:bg-slate-800 text-left flex items-center gap-3 transition-all';
+            } else {
+                btnUpper.className = 'p-3.5 rounded-2xl neon-border-cyan bg-cyan-950/40 text-left flex items-center gap-3 transition-all';
+                btnFull.className = 'p-3.5 rounded-2xl border border-white/15 bg-slate-800/50 hover:bg-slate-800 text-left flex items-center gap-3 transition-all';
+            }
+            renderPosePreviewGuide();
+        }
+
+        function setVisualMode(mode) {
+            state.visualMode = mode;
+            const modes = ['CLEAR', 'CONTRAST', 'JUMBO'];
+            modes.forEach(m => {
+                // Update HUD buttons
+                const hudBtn = document.getElementById(`visMode${m}`);
+                if (hudBtn) {
+                    hudBtn.className = (m === mode)
+                        ? 'px-2.5 py-1 rounded-lg bg-cyan-400 text-slate-950 font-black shadow-[0_0_10px_rgba(0,243,255,0.5)] transition-all'
+                        : 'px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 transition-all';
+                }
+                // Update Menu buttons
+                const menuBtn = document.getElementById(`menuVis${m}`);
+                if (menuBtn) {
+                    menuBtn.className = (m === mode)
+                        ? 'p-2.5 rounded-xl neon-border-cyan bg-cyan-950/50 text-center transition-all'
+                        : 'p-2.5 rounded-xl border border-white/15 bg-slate-800/50 hover:bg-slate-800 text-center transition-all';
+                }
+            });
+            sfx.playTone(680, 'sine', 0.06, 0.12);
+        }
+
+        function openSetupModal() {
+            document.getElementById('setupModal').classList.remove('hidden');
+        }
+        function closeSetupModal() {
+            document.getElementById('setupModal').classList.add('hidden');
+        }
+
+        // --- 7. GAMEPLAY LOOP & MATCH FLOW ---
+        async function startGame(mode, useCamera = true) {
+            sfx.init();
+            sfx.playBeep(true);
+
+            state.gameMode = mode;
+            state.currentRound = 1;
+            state.activeTurnPlayer = 1;
+            state.p1Score = 0;
+            state.p2Score = 0;
+            state.p1Passes = 0;
+            state.p2Passes = 0;
+            state.bestSnapshotScore = -1;
+            state.bestSnapshotDataUrl = '';
+            state.simCenterXP1 = mode === 'COOP' ? 0.26 : 0.5;
+            state.simCenterXP2 = 0.74;
+            state.simPoseIdP1 = 'STANDING';
+            state.simPoseIdP2 = 'STANDING';
+
+            document.getElementById('menuOverlay').classList.add('hidden');
+            document.getElementById('summaryModal').classList.add('hidden');
+            document.getElementById('gameHud').classList.remove('hidden');
+            document.getElementById('poseGuideCard').classList.remove('hidden');
+
+            if (!useCamera) {
+                enableSimulationFallback(false);
+            } else if (!state.cameraReady && !state.simulationMode) {
+                await initCamera();
+            }
+
+            if (state.simulationMode) {
+                document.getElementById('simControlsBar').classList.remove('hidden');
+                const simPadP2 = document.getElementById('simPadP2');
+                const simPadContainer = document.getElementById('simPadContainer');
+                if (mode === 'COOP') {
+                    simPadP2.classList.remove('hidden');
+                    simPadContainer.className = 'grid grid-cols-1 md:grid-cols-2 gap-2';
+                } else {
+                    simPadP2.classList.add('hidden');
+                    simPadContainer.className = 'grid grid-cols-1 gap-2';
+                }
+                buildSimTouchPads();
+                updateSimulatedSkeletons();
+            } else {
+                document.getElementById('simControlsBar').classList.add('hidden');
+            }
+
+            updateHudUI();
+            prepareNextWall();
+        }
+
+        function prepareNextWall() {
+            // Pick random distinct poses for P1 and P2
+            const idx1 = Math.floor(Math.random() * POSE_LIBRARY.length);
+            let idx2 = Math.floor(Math.random() * POSE_LIBRARY.length);
+            if (idx2 === idx1) idx2 = (idx1 + 1) % POSE_LIBRARY.length;
+
+            state.wallPoseP1 = POSE_LIBRARY[idx1];
+            state.wallPoseP2 = POSE_LIBRARY[idx2];
+            state.wallProgress = 0;
+            state.lastTickStep = 0;
+            state.p1Collisions = [];
+            state.p2Collisions = [];
+
+            if (state.simulationMode) {
+                if (state.simAutoMatch) {
+                    if (state.gameMode === 'COOP') {
+                        state.simPoseIdP1 = state.wallPoseP1.id;
+                        state.simPoseIdP2 = state.wallPoseP2.id;
+                    } else {
+                        const target = state.activeTurnPlayer === 1 ? state.wallPoseP1 : state.wallPoseP2;
+                        state.simPoseIdP1 = target.id;
+                    }
+                    highlightActiveSimButtons();
+                }
+                updateSimulatedSkeletons();
+            }
+
+            updateHudUI();
+            renderPosePreviewGuide();
+            runCountdown(3);
+        }
+
+        function runCountdown(seconds) {
+            state.screen = 'COUNTDOWN';
+            clearInterval(state.countdownTimerId);
+            const banner = document.getElementById('centerBanner');
+            const title = document.getElementById('bannerTitle');
+            const sub = document.getElementById('bannerSub');
+
+            banner.classList.remove('hidden');
+            let count = seconds;
+
+            const showStep = () => {
+                if (state.screen !== 'COUNTDOWN') {
+                    clearInterval(state.countdownTimerId);
+                    banner.classList.add('hidden');
+                    return;
+                }
+                if (count > 0) {
+                    title.textContent = count;
+                    title.className = 'text-5xl md:text-8xl font-black uppercase tracking-tight neon-text-gold text-amber-300';
+                    if (state.gameMode === 'COOP') {
+                        sub.textContent = `CẢ 2 CÙNG TẠO DÁNG: ${state.wallPoseP1.shortName} & ${state.wallPoseP2.shortName}`;
+                    } else {
+                        const activePose = state.activeTurnPlayer === 1 ? state.wallPoseP1 : state.wallPoseP2;
+                        sub.textContent = `LƯỢT NGƯỜI CHƠI ${state.activeTurnPlayer}: ${activePose.name}`;
+                    }
+                    sfx.playBeep(false);
+                    count--;
+                } else {
+                    clearInterval(state.countdownTimerId);
+                    title.textContent = 'TƯỜNG TỚI!';
+                    title.className = 'text-4xl md:text-7xl font-black uppercase tracking-tight neon-text-cyan text-cyan-300';
+                    sub.textContent = 'GIỮ NGUYÊN TƯ THẾ!';
+                    sfx.playBeep(true);
+
+                    setTimeout(() => {
+                        if (state.screen !== 'COUNTDOWN') return;
+                        banner.classList.add('hidden');
+                        state.screen = 'WALL_APPROACH';
+                        state.wallStartTime = performance.now();
+                    }, 550);
+                }
+            };
+
+            showStep();
+            state.countdownTimerId = setInterval(showStep, 800);
+        }
+
+        // --- 8. POSE MATCHING & IMPACT EVALUATION ---
+        function evaluatePlayerMatch(trackedPose, targetPose) {
+            if (!trackedPose || !trackedPose.joints) {
+                return { accuracy: 0, passed: false, collisions: ['head', 'lWrist', 'rWrist'] };
+            }
+
+            const keys = state.framingMode === 'UPPER'
+                ? ['head', 'lShoulder', 'rShoulder', 'lElbow', 'rElbow', 'lWrist', 'rWrist']
+                : ['head', 'lShoulder', 'rShoulder', 'lElbow', 'rElbow', 'lWrist', 'rWrist', 'lHip', 'rHip', 'lKnee', 'rKnee', 'lAnkle', 'rAnkle'];
+
+            const tolerance = 0.34;
+            let totalScore = 0;
+            const collisions = [];
+
+            keys.forEach(k => {
+                const u = trackedPose.joints[k];
+                const t = targetPose.joints[k];
+                if (!u || !t) return;
+                const dist = Math.hypot(u.x - t.x, u.y - t.y);
+                const jointScore = Math.max(0, 1 - dist / (tolerance * 1.9));
+                totalScore += jointScore;
+                if (dist > tolerance) {
+                    collisions.push(k);
+                }
+            });
+
+            const accuracy = Math.round((totalScore / keys.length) * 100);
+            const passed = accuracy >= 62;
+            return { accuracy, passed, collisions };
+        }
+
+        function handleWallImpact() {
+            state.screen = 'RESULT_FLASH';
+            const banner = document.getElementById('centerBanner');
+            const title = document.getElementById('bannerTitle');
+            const sub = document.getElementById('bannerSub');
+
+            if (state.gameMode === 'COOP') {
+                const r1 = evaluatePlayerMatch(state.player1Pose, state.wallPoseP1);
+                const r2 = evaluatePlayerMatch(state.player2Pose, state.wallPoseP2);
+                state.p1Collisions = r1.collisions;
+                state.p2Collisions = r2.collisions;
+
+                const pts1 = r1.passed ? (100 + r1.accuracy) : 0;
+                const pts2 = r2.passed ? (100 + r2.accuracy) : 0;
+                state.p1Score += pts1;
+                state.p2Score += pts2;
+                if (r1.passed) state.p1Passes++;
+                if (r2.passed) state.p2Passes++;
+
+                updateHudUI();
+                banner.classList.remove('hidden');
+
+                if (r1.passed && r2.passed) {
+                    title.textContent = 'LỌT TƯỜNG HOÀN HẢO!';
+                    title.className = 'text-3xl md:text-6xl font-black uppercase text-emerald-300 neon-text-cyan';
+                    sub.textContent = `P1: ${r1.accuracy}% (+${pts1})  •  P2: ${r2.accuracy}% (+${pts2})`;
+                    sfx.playPass();
+                    spawnFireworks();
+                    captureFunSnapshot(`Hiệp ${state.currentRound}: Cả 2 cùng lọt tường! (${r1.accuracy}% & ${r2.accuracy}%)`, pts1 + pts2);
+                } else {
+                    title.textContent = 'VA CHẠM RỒI!';
+                    title.className = 'text-4xl md:text-6xl font-black uppercase text-rose-400 neon-text-pink';
+                    sub.textContent = `P1: ${r1.passed ? 'LỌT ✅' : 'TRƯỢT ❌'} (${r1.accuracy}%)  •  P2: ${r2.passed ? 'LỌT ✅' : 'TRƯỢT ❌'} (${r2.accuracy}%)`;
+                    triggerFailEffects();
+                    captureFunSnapshot(`Hiệp ${state.currentRound}: Pha va chạm hài hước!`, 50);
+                }
+
+                setTimeout(() => {
+                    if (state.screen !== 'RESULT_FLASH') return;
+                    banner.classList.add('hidden');
+                    if (state.currentRound < state.totalRounds) {
+                        state.currentRound++;
+                        prepareNextWall();
+                    } else {
+                        showFinalSummary();
+                    }
+                }, 2200);
+
+            } else {
+                const isP1 = state.activeTurnPlayer === 1;
+                const targetPose = isP1 ? state.wallPoseP1 : state.wallPoseP2;
+                const res = evaluatePlayerMatch(state.player1Pose, targetPose);
+
+                if (isP1) state.p1Collisions = res.collisions;
+                else state.p2Collisions = res.collisions;
+
+                const pts = res.passed ? (100 + res.accuracy) : 0;
+                if (isP1) {
+                    state.p1Score += pts;
+                    if (res.passed) state.p1Passes++;
+                } else {
+                    state.p2Score += pts;
+                    if (res.passed) state.p2Passes++;
+                }
+
+                updateHudUI();
+                banner.classList.remove('hidden');
+
+                if (res.passed) {
+                    title.textContent = `P${state.activeTurnPlayer} LỌT TƯỜNG!`;
+                    title.className = 'text-4xl md:text-6xl font-black uppercase text-emerald-300 neon-text-cyan';
+                    sub.textContent = `Độ khớp: ${res.accuracy}% (+${pts} điểm)`;
+                    sfx.playPass();
+                    spawnFireworks();
+                    captureFunSnapshot(`Hiệp ${state.currentRound} - P${state.activeTurnPlayer}: ${targetPose.name} (${res.accuracy}%)`, pts);
+                } else {
+                    title.textContent = `P${state.activeTurnPlayer} RƠI HỒ BƠI!`;
+                    title.className = 'text-4xl md:text-6xl font-black uppercase text-rose-400 neon-text-pink';
+                    sub.textContent = `Độ khớp chỉ đạt ${res.accuracy}% (Cần ≥ 62%)`;
+                    triggerFailEffects();
+                    captureFunSnapshot(`Hiệp ${state.currentRound} - P${state.activeTurnPlayer}: Pha tạo dáng khó đỡ!`, 40);
+                }
+
+                setTimeout(() => {
+                    if (state.screen !== 'RESULT_FLASH') return;
+                    banner.classList.add('hidden');
+                    if (state.activeTurnPlayer === 1) {
+                        state.activeTurnPlayer = 2;
+                        prepareNextWall();
+                    } else if (state.currentRound < state.totalRounds) {
+                        state.activeTurnPlayer = 1;
+                        state.currentRound++;
+                        prepareNextWall();
+                    } else {
+                        showFinalSummary();
+                    }
+                }, 2200);
+            }
+        }
+
+        function triggerFailEffects() {
+            sfx.playFailSplash();
+            const container = document.getElementById('gameContainer');
+            const water = document.getElementById('waterOverlay');
+
+            container.classList.remove('shake-active');
+            void container.offsetWidth;
+            container.classList.add('shake-active');
+
+            water.classList.remove('hidden');
+            water.classList.add('flex', 'water-splash-anim');
+
+            setTimeout(() => {
+                water.classList.add('hidden');
+                water.classList.remove('flex', 'water-splash-anim');
+            }, 1600);
+        }
+
+            if (state.simulationMode) {
+                document.getElementById('simControlsBar').classList.remove('hidden');
+            } else {
+                document.getElementById('simControlsBar').classList.add('hidden');
+            }
+
+            updateHudUI();
+            prepareNextWall();
+        }
+
+        function prepareNextWall() {
+            // Pick random distinct poses for P1 and P2
+            const idx1 = Math.floor(Math.random() * POSE_LIBRARY.length);
+            let idx2 = Math.floor(Math.random() * POSE_LIBRARY.length);
+            if (idx2 === idx1) idx2 = (idx1 + 1) % POSE_LIBRARY.length;
+
+            state.wallPoseP1 = POSE_LIBRARY[idx1];
+            state.wallPoseP2 = POSE_LIBRARY[idx2];
+            state.wallProgress = 0;
+            state.lastTickStep = 0;
+            state.p1Collisions = [];
+            state.p2Collisions = [];
+
+            if (state.simulationMode) {
+                updateSimulatedSkeletons();
+            }
+
+            updateHudUI();
+            renderPosePreviewGuide();
+            runCountdown(3);
+        }
+
+        // Render Mini Pose Preview Card in corner so players can imitate immediately
+        function renderPosePreviewGuide() {
+            if (!guideCtx || !guideCanvas) return;
+            const W = guideCanvas.width;
+            const H = guideCanvas.height;
+            guideCtx.clearRect(0, 0, W, H);
+
+            // Subtle dark grid background
+            guideCtx.fillStyle = '#090d1a';
+            guideCtx.fillRect(0, 0, W, H);
+            guideCtx.strokeStyle = 'rgba(255,255,255,0.07)';
+            guideCtx.lineWidth = 1;
+            guideCtx.beginPath();
+            guideCtx.moveTo(W / 2, 0);
+            guideCtx.lineTo(W / 2, H);
+            guideCtx.stroke();
+
+            const titleEl = document.getElementById('guidePoseTitle');
+            const hintEl = document.getElementById('guidePoseHint');
+
+            if (state.gameMode === 'COOP') {
+                // Draw P1 (Left) & P2 (Right) mini silhouettes
+                guideCtx.strokeStyle = '#00f3ff';
+                guideCtx.fillStyle = '#00f3ff';
+                drawHumanCutoutPath(guideCtx, state.wallPoseP1, W * 0.27, H * 0.56, H * 0.34, 5);
+
+                guideCtx.strokeStyle = '#ff007f';
+                guideCtx.fillStyle = '#ff007f';
+                drawHumanCutoutPath(guideCtx, state.wallPoseP2, W * 0.73, H * 0.56, H * 0.34, 5);
+
+                if (titleEl) titleEl.textContent = '2 DÁNG RIÊNG BIỆT';
+                if (hintEl) hintEl.textContent = `P1: ${state.wallPoseP1.name} | P2: ${state.wallPoseP2.name}`;
+            } else {
+                const isP1 = state.activeTurnPlayer === 1;
+                const activePose = isP1 ? state.wallPoseP1 : state.wallPoseP2;
+                guideCtx.strokeStyle = isP1 ? '#00f3ff' : '#ff007f';
+                guideCtx.fillStyle = isP1 ? '#00f3ff' : '#ff007f';
+                drawHumanCutoutPath(guideCtx, activePose, W * 0.5, H * 0.56, H * 0.36, 6);
+
+                if (titleEl) titleEl.textContent = activePose.name;
+                if (hintEl) hintEl.textContent = activePose.hint;
+            }
+        }
+
+        function captureFunSnapshot(caption, scoreMetric) {
+            // Render current frame cleanly onto a snapshot image
+            try {
+                const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+                // Keep either the highest scoring or funniest pose moment
+                if (!state.bestSnapshotDataUrl || scoreMetric >= state.bestSnapshotScore || state.currentRound === state.totalRounds) {
+                    state.bestSnapshotDataUrl = dataUrl;
+                    state.bestSnapshotLabel = caption;
+                    state.bestSnapshotScore = scoreMetric;
+                }
+            } catch (e) {
+                console.warn('Snapshot capture skipped:', e);
+            }
+        }
+
+        function showFinalSummary() {
+            state.screen = 'SUMMARY';
+            document.getElementById('gameHud').classList.add('hidden');
+            document.getElementById('poseGuideCard').classList.add('hidden');
+            document.getElementById('simControlsBar').classList.add('hidden');
+
+            const modal = document.getElementById('summaryModal');
+            modal.classList.remove('hidden');
+
+            document.getElementById('finalP1Score').textContent = state.p1Score;
+            document.getElementById('finalP2Score').textContent = state.p2Score;
+            document.getElementById('finalP1Stats').textContent = `Lọt tường: ${state.p1Passes}/${state.totalRounds}`;
+            document.getElementById('finalP2Stats').textContent = `Lọt tường: ${state.p2Passes}/${state.totalRounds}`;
+
+            const headline = document.getElementById('winnerHeadline');
+            if (state.gameMode === 'COOP') {
+                const totalTeam = state.p1Score + state.p2Score;
+                headline.textContent = totalTeam >= 600 ? 'BỘ ĐÔI SIÊU ĐẲNG!' : 'CẶP BÀI TRÙNG VUI NHỘN!';
+            } else {
+                if (state.p1Score > state.p2Score) headline.textContent = 'NGƯỜI CHƠI 1 VÔ ĐỊCH! 🏆';
+                else if (state.p2Score > state.p1Score) headline.textContent = 'NGƯỜI CHƠI 2 VÔ ĐỊCH! 🏆';
+                else headline.textContent = 'HÒA NHAU KỊCH TÍNH! 🤝';
+            }
+
+            if (state.bestSnapshotDataUrl) {
+                document.getElementById('snapshotImage').src = state.bestSnapshotDataUrl;
+                document.getElementById('snapshotCaption').textContent = state.bestSnapshotLabel;
+            }
+            sfx.playPass();
+            spawnFireworks();
+        }
+
+        function downloadSnapshot() {
+            if (!state.bestSnapshotDataUrl) return;
+            const link = document.createElement('a');
+            link.download = `NguoiLotTuong_${Date.now()}.jpg`;
+            link.href = state.bestSnapshotDataUrl;
+            link.click();
+        }
+
+        function replaySameMode() {
+            startGame(state.gameMode, !state.simulationMode);
+        }
+
+        function abortToMenu() {
+            state.screen = 'MENU';
+            clearInterval(state.countdownTimerId);
+            document.getElementById('gameHud').classList.add('hidden');
+            document.getElementById('poseGuideCard').classList.add('hidden');
+            document.getElementById('centerBanner').classList.add('hidden');
+            document.getElementById('simControlsBar').classList.add('hidden');
+            document.getElementById('menuOverlay').classList.remove('hidden');
+        }
+
+        function backToMainMenu() {
+            document.getElementById('summaryModal').classList.add('hidden');
+            abortToMenu();
+        }
+
+        function updateHudUI() {
+            document.getElementById('hudP1Score').textContent = state.p1Score;
+            document.getElementById('hudP2Score').textContent = state.p2Score;
+            document.getElementById('hudRoundText').textContent = `HIỆP ${state.currentRound}/${state.totalRounds}`;
+
+            if (state.gameMode === 'COOP') {
+                document.getElementById('hudPoseName').textContent = `${state.wallPoseP1.name} & ${state.wallPoseP2.name}`;
+                document.getElementById('hudP1Box').style.opacity = '1';
+                document.getElementById('hudP2Box').style.opacity = '1';
+                document.getElementById('liveFitBadgeP2').classList.remove('hidden');
+            } else {
+                const activePose = state.activeTurnPlayer === 1 ? state.wallPoseP1 : state.wallPoseP2;
+                document.getElementById('hudPoseName').textContent = `LƯỢT P${state.activeTurnPlayer}: ${activePose.name}`;
+                document.getElementById('hudP1Box').style.opacity = state.activeTurnPlayer === 1 ? '1' : '0.45';
+                document.getElementById('hudP2Box').style.opacity = state.activeTurnPlayer === 2 ? '1' : '0.45';
+                document.getElementById('liveFitBadgeP2').classList.add('hidden');
+            }
+        }
+
+        // --- 9. FIREWORKS PARTICLES ---
+        function spawnFireworks() {
+            const colors = ['#00f3ff', '#ff007f', '#ffd700', '#34d399', '#ffffff'];
+            for (let i = 0; i < 85; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 3 + Math.random() * 9;
+                state.particles.push({
+                    x: canvas.width * (0.25 + Math.random() * 0.5),
+                    y: canvas.height * (0.25 + Math.random() * 0.35),
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed - 2,
+                    color: colors[Math.floor(Math.random() * colors.length)],
+                    size: 4 + Math.random() * 5,
+                    alpha: 1
+                });
+            }
+        }
+
+        // --- 10. CANVAS RENDERING (CAMERA + 3D PERSPECTIVE WALL + SILHOUETTE CUTOUTS) ---
+        function drawCameraBackground() {
+            const W = canvas.width;
+            const H = canvas.height;
+
+            if (state.cameraReady && video.readyState >= 2) {
+                // Cover-fit video into full screen canvas
+                const vw = video.videoWidth;
+                const vh = video.videoHeight;
+                const scale = Math.max(W / vw, H / vh);
+                const drawW = vw * scale;
+                const drawH = vh * scale;
+                const dx = (W - drawW) / 2;
+                const dy = (H - drawH) / 2;
+
+                ctx.save();
+                if (state.mirror) {
+                    ctx.translate(W, 0);
+                    ctx.scale(-1, 1);
+                }
+                // Apply slight contrast boost in CONTRAST mode
+                if (state.visualMode === 'CONTRAST') {
+                    ctx.filter = 'contrast(1.18) brightness(0.72)';
+                }
+                ctx.drawImage(video, dx, dy, drawW, drawH);
+                ctx.restore();
+
+                // Vignette overlay tuned per Visual Clarity Mode
+                if (state.visualMode === 'CONTRAST') {
+                    ctx.fillStyle = 'rgba(4, 7, 18, 0.55)';
+                } else {
+                    ctx.fillStyle = 'rgba(7, 9, 19, 0.22)';
+                }
+                ctx.fillRect(0, 0, W, H);
+            } else {
+                // Studio Gameshow Stage Background (Simulation Mode)
+                const grad = ctx.createRadialGradient(W / 2, H * 0.4, 40, W / 2, H / 2, Math.max(W, H) * 0.8);
+                grad.addColorStop(0, state.visualMode === 'CONTRAST' ? '#0f172a' : '#1e293b');
+                grad.addColorStop(0.55, '#0b1021');
+                grad.addColorStop(1, '#04060d');
+                ctx.fillStyle = grad;
+                ctx.fillRect(0, 0, W, H);
+
+                // Perspective Studio Floor Grid
+                ctx.strokeStyle = 'rgba(0, 243, 255, 0.14)';
+                ctx.lineWidth = 1.5;
+                const horizonY = H * 0.46;
+                for (let i = -8; i <= 8; i++) {
+                    ctx.beginPath();
+                    ctx.moveTo(W / 2 + i * 35, horizonY);
+                    ctx.lineTo(W / 2 + i * 220, H);
+                    ctx.stroke();
+                }
+                for (let r = 1; r <= 6; r++) {
+                    const y = horizonY + Math.pow(r / 6, 1.8) * (H - horizonY);
+                    ctx.beginPath();
+                    ctx.moveTo(0, y);
+                    ctx.lineTo(W, y);
+                    ctx.stroke();
+                }
+            }
+        }
+
+        // Draw a thick human silhouette cutout on the approaching wall
+        function drawHumanCutoutPath(c, poseObj, centerX, centerY, halfHeight, strokeWidth) {
+            const j = poseObj.joints;
+            const px = (pt) => centerX + pt.x * (halfHeight * 0.85);
+            const py = (pt) => centerY + pt.y * halfHeight;
+
+            c.lineCap = 'round';
+            c.lineJoin = 'round';
+            c.lineWidth = strokeWidth;
+
+            // Torso & Spine
+            const neckX = (px(j.lShoulder) + px(j.rShoulder)) / 2;
+            const neckY = (py(j.lShoulder) + py(j.rShoulder)) / 2;
+            const pelvisX = (px(j.lHip) + px(j.rHip)) / 2;
+            const pelvisY = (py(j.lHip) + py(j.rHip)) / 2;
+
+            c.beginPath();
+            c.moveTo(neckX, neckY);
+            c.lineTo(pelvisX, pelvisY);
+
+            // Shoulders & Arms
+            c.moveTo(px(j.lWrist), py(j.lWrist));
+            c.lineTo(px(j.lElbow), py(j.lElbow));
+            c.lineTo(px(j.lShoulder), py(j.lShoulder));
+            c.lineTo(px(j.rShoulder), py(j.rShoulder));
+            c.lineTo(px(j.rElbow), py(j.rElbow));
+            c.lineTo(px(j.rWrist), py(j.rWrist));
+
+            // Hips & Legs (if Full Body mode)
+            if (state.framingMode === 'FULL') {
+                c.moveTo(px(j.lAnkle), py(j.lAnkle));
+                c.lineTo(px(j.lKnee), py(j.lKnee));
+                c.lineTo(px(j.lHip), py(j.lHip));
+                c.lineTo(px(j.rHip), py(j.rHip));
+                c.lineTo(px(j.rKnee), py(j.rKnee));
+                c.lineTo(px(j.rAnkle), py(j.rAnkle));
+            }
+            c.stroke();
+
+            // Head Circle
+            c.beginPath();
+            c.arc(px(j.head), py(j.head), strokeWidth * 0.62, 0, Math.PI * 2);
+            c.fill();
+        }
+
+        // Draw Live Body Silhouette + Crisp Neon Skeleton Overlay for ultra-clear visibility
+        function drawPlayerSkeleton(trackedPose, colorHex, collisions = [], isFitting = false) {
+            if (!trackedPose || !trackedPose.joints) return;
+            const W = canvas.width;
+            const H = canvas.height;
+
+            const cx = trackedPose.rawCenterX * W;
+            const cy = trackedPose.rawCenterY * H;
+            const halfH = trackedPose.scale * H;
+
+            const j = trackedPose.joints;
+            const px = (pt) => cx + pt.x * (halfH * 0.85);
+            const py = (pt) => cy + pt.y * halfH;
+
+            const isJumbo = state.visualMode === 'JUMBO';
+            const isContrast = state.visualMode === 'CONTRAST';
+
+            ctx.save();
+
+            // 1. LIVE TRANSLUCENT GLOWING BODY SILHOUETTE (Thick outer aura so player sees full body bounds)
+            const bodyThickness = halfH * (isJumbo ? 0.24 : 0.19);
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.lineWidth = bodyThickness;
+            ctx.strokeStyle = isFitting
+                ? 'rgba(16, 185, 129, 0.38)' // Bright Emerald Green when safely inside hole!
+                : (colorHex === '#00f3ff' ? 'rgba(0, 243, 255, 0.34)' : 'rgba(255, 0, 127, 0.34)');
+            ctx.fillStyle = ctx.strokeStyle;
+
+            // Torso Quad Fill
+            ctx.beginPath();
+            ctx.moveTo(px(j.lShoulder), py(j.lShoulder));
+            ctx.lineTo(px(j.rShoulder), py(j.rShoulder));
+            ctx.lineTo(px(j.rHip), py(j.rHip));
+            ctx.lineTo(px(j.lHip), py(j.lHip));
+            ctx.closePath();
+            ctx.fill();
+
+            const limbs = [
+                ['lWrist', 'lElbow'], ['lElbow', 'lShoulder'],
+                ['lShoulder', 'rShoulder'],
+                ['rShoulder', 'rElbow'], ['rElbow', 'rWrist'],
+                ['lShoulder', 'lHip'], ['rShoulder', 'rHip'],
+                ['lHip', 'rHip']
+            ];
+            if (state.framingMode === 'FULL') {
+                limbs.push(['lHip', 'lKnee'], ['lKnee', 'lAnkle'], ['rHip', 'rKnee'], ['rKnee', 'rAnkle']);
+            }
+
+            // Draw thick silhouette limbs
+            limbs.forEach(([a, b]) => {
+                ctx.beginPath();
+                ctx.moveTo(px(j[a]), py(j[a]));
+                ctx.lineTo(px(j[b]), py(j[b]));
+                ctx.stroke();
+            });
+
+            // Silhouette Head
+            ctx.beginPath();
+            ctx.arc(px(j.head), py(j.head), halfH * (isJumbo ? 0.17 : 0.14), 0, Math.PI * 2);
+            ctx.fill();
+
+            // 2. CRISP HIGH-CONTRAST SKELETON CORE LINE
+            const coreColor = isFitting ? '#34d399' : colorHex;
+            ctx.strokeStyle = isContrast ? '#ffffff' : coreColor;
+            ctx.lineWidth = Math.max(isJumbo ? 9 : 5, halfH * (isJumbo ? 0.065 : 0.042));
+            ctx.shadowColor = coreColor;
+            ctx.shadowBlur = isContrast ? 22 : 14;
+
+            limbs.forEach(([a, b]) => {
+                ctx.beginPath();
+                ctx.moveTo(px(j[a]), py(j[a]));
+                ctx.lineTo(px(j[b]), py(j[b]));
+                ctx.stroke();
+            });
+
+            // Head Outline Ring
+            ctx.beginPath();
+            ctx.arc(px(j.head), py(j.head), halfH * (isJumbo ? 0.15 : 0.12), 0, Math.PI * 2);
+            ctx.stroke();
+
+            // 3. JOINT DOTS (Extra large in JUMBO mode for kids/far distance)
+            const jointKeys = ['head', 'lShoulder', 'rShoulder', 'lElbow', 'rElbow', 'lWrist', 'rWrist', 'lHip', 'rHip'];
+            if (state.framingMode === 'FULL') jointKeys.push('lKnee', 'rKnee', 'lAnkle', 'rAnkle');
+
+            ctx.fillStyle = '#ffffff';
+            jointKeys.forEach(k => {
+                if (!j[k]) return;
+                ctx.beginPath();
+                ctx.arc(px(j[k]), py(j[k]), isJumbo ? 7 : 4, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            // 4. REAL-TIME COLLISION WARNING MARKERS (Flashing Red-Orange dots on limbs sticking outside hole)
+            if (collisions && collisions.length > 0) {
+                const pulse = 0.8 + 0.35 * Math.sin(performance.now() * 0.02);
+                ctx.fillStyle = '#ff3b1f';
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 2.5;
+                ctx.shadowColor = '#ff3b1f';
+                ctx.shadowBlur = 22;
+
+                collisions.forEach(key => {
+                    if (j[key]) {
+                        ctx.beginPath();
+                        ctx.arc(px(j[key]), py(j[key]), halfH * 0.085 * pulse, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.stroke();
+                    }
+                });
+            }
+
+            ctx.restore();
+        }
+
+        // Draw the 3D Styrofoam/Neon Gameshow Wall with High-Contrast Cutout Holes & Live Fit Colors
+        function drawApproachingWall() {
+            if (state.screen !== 'WALL_APPROACH' && state.screen !== 'COUNTDOWN' && state.screen !== 'RESULT_FLASH') return;
+
+            const W = canvas.width;
+            const H = canvas.height;
+
+            // Perspective scaling: starts small in the distance (0.28) -> grows to full screen (1.0)
+            const p = state.screen === 'COUNTDOWN' ? 0.05 : state.wallProgress;
+            const perspScale = 0.28 + Math.pow(p, 1.35) * 0.72;
+
+            const wallW = W * perspScale;
+            const wallH = H * perspScale;
+            const wallX = (W - wallW) / 2;
+            const wallY = (H - wallH) / 2;
+
+            // Create offscreen wall layer so we can punch transparent holes with 'destination-out'
+            const wallLayer = document.createElement('canvas');
+            wallLayer.width = W;
+            wallLayer.height = H;
+            const wCtx = wallLayer.getContext('2d');
+
+            // 1. Draw Solid Wall Slab (Semi-transparent so players always see their body clearly!)
+            const wallAlpha = state.visualMode === 'CONTRAST' ? 0.86 : 0.76;
+            const wallGrad = wCtx.createLinearGradient(wallX, wallY, wallX + wallW, wallY + wallH);
+            wallGrad.addColorStop(0, `rgba(18, 25, 46, ${wallAlpha})`);
+            wallGrad.addColorStop(0.5, `rgba(30, 41, 72, ${wallAlpha})`);
+            wallGrad.addColorStop(1, `rgba(12, 18, 36, ${wallAlpha})`);
+
+            wCtx.fillStyle = wallGrad;
+            wCtx.beginPath();
+            wCtx.roundRect(wallX, wallY, wallW, wallH, 24 * perspScale);
+            wCtx.fill();
+
+            // Subtle Brick / Foam Panel Texture Lines on Wall for 3D Depth
+            wCtx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
+            wCtx.lineWidth = Math.max(1, 2 * perspScale);
+            const gridCols = 6;
+            const gridRows = 4;
+            for (let c = 1; c < gridCols; c++) {
+                const gx = wallX + (wallW / gridCols) * c;
+                wCtx.beginPath();
+                wCtx.moveTo(gx, wallY);
+                wCtx.lineTo(gx, wallY + wallH);
+                wCtx.stroke();
+            }
+            for (let r = 1; r < gridRows; r++) {
+                const gy = wallY + (wallH / gridRows) * r;
+                wCtx.beginPath();
+                wCtx.moveTo(wallX, gy);
+                wCtx.lineTo(wallX + wallW, gy);
+                wCtx.stroke();
+            }
+
+            // Outer Wall Frame Border
+            wCtx.lineWidth = Math.max(4, 11 * perspScale);
+            wCtx.strokeStyle = p > 0.82 ? '#ff2a5f' : '#38bdf8';
+            wCtx.stroke();
+
+            // 2. Punch Out Transparent Cutout Holes!
+            wCtx.globalCompositeOperation = 'destination-out';
+            wCtx.strokeStyle = '#000000';
+            wCtx.fillStyle = '#000000';
+
+            const holeHalfH = wallH * 0.34;
+            const holeThickness = Math.max(16, holeHalfH * 0.25);
+
+            if (state.gameMode === 'COOP') {
+                drawHumanCutoutPath(wCtx, state.wallPoseP1, wallX + wallW * 0.26, wallY + wallH * 0.56, holeHalfH, holeThickness);
+                drawHumanCutoutPath(wCtx, state.wallPoseP2, wallX + wallW * 0.74, wallY + wallH * 0.56, holeHalfH, holeThickness);
+            } else {
+                const activePose = state.activeTurnPlayer === 1 ? state.wallPoseP1 : state.wallPoseP2;
+                drawHumanCutoutPath(wCtx, activePose, wallX + wallW * 0.5, wallY + wallH * 0.56, holeHalfH, holeThickness);
+            }
+
+            // 3. Draw High-Contrast Live-Fit Rim Around Cutout Holes!
+            // Green (#10b981) when player fits inside (>= 62%), Red-Orange (#ff3b1f) when colliding!
+            wCtx.globalCompositeOperation = 'source-over';
+            const rimWidth = Math.max(4, (state.visualMode === 'JUMBO' ? 10 : 7) * perspScale);
+            const flashBlink = Math.sin(performance.now() * 0.022) > 0;
+
+            const drawHoleRimWithStatus = (poseObj, cx, cy, isFit, defaultColor) => {
+                const rimColor = isFit
+                    ? '#10b981' // Safe Green!
+                    : (p > 0.35 && flashBlink ? '#ff3b1f' : defaultColor);
+
+                wCtx.save();
+                wCtx.shadowColor = rimColor;
+                wCtx.shadowBlur = 18 * perspScale;
+                wCtx.strokeStyle = rimColor;
+                wCtx.fillStyle = isFit ? 'rgba(16, 185, 129, 0.22)' : 'rgba(255, 59, 31, 0.16)';
+                drawHumanCutoutPath(wCtx, poseObj, cx, cy, holeHalfH, rimWidth);
+
+                // Status Pill above each hole on the wall
+                if (perspScale > 0.42) {
+                    const pillY = cy - holeHalfH * 1.15;
+                    wCtx.font = `900 ${Math.max(11, Math.round(16 * perspScale))}px "Be Vietnam Pro", sans-serif`;
+                    wCtx.textAlign = 'center';
+                    wCtx.fillStyle = isFit ? '#6ee7b7' : '#fda4af';
+                    wCtx.fillText(isFit ? '✓ AN TOÀN - LỌT!' : '⚠ CHỈNH DÁNG!', cx, pillY);
+                }
+                wCtx.restore();
+            };
+
+            if (state.gameMode === 'COOP') {
+                drawHoleRimWithStatus(state.wallPoseP1, wallX + wallW * 0.26, wallY + wallH * 0.56, state.p1Accuracy >= 62, '#00f3ff');
+                drawHoleRimWithStatus(state.wallPoseP2, wallX + wallW * 0.74, wallY + wallH * 0.56, state.p2Accuracy >= 62, '#ff007f');
+            } else {
+                const isP1 = state.activeTurnPlayer === 1;
+                const activePose = isP1 ? state.wallPoseP1 : state.wallPoseP2;
+                const activeAcc = isP1 ? state.p1Accuracy : state.p2Accuracy;
+                drawHoleRimWithStatus(activePose, wallX + wallW * 0.5, wallY + wallH * 0.56, activeAcc >= 62, isP1 ? '#00f3ff' : '#ff007f');
+            }
+
+            // Composite Wall onto Main Canvas
+            ctx.drawImage(wallLayer, 0, 0);
+
+            // Center Divider Line in 2P Co-op Mode
+            if (state.gameMode === 'COOP') {
+                ctx.save();
+                ctx.setLineDash([12, 10]);
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                ctx.moveTo(W / 2, 85);
+                ctx.lineTo(W / 2, H - 20);
+                ctx.stroke();
+                ctx.restore();
+            }
+        }
+
+        function updateAndDrawParticles() {
+            for (let i = state.particles.length - 1; i >= 0; i--) {
+                const pt = state.particles[i];
+                pt.x += pt.vx;
+                pt.y += pt.vy;
+                pt.vy += 0.25; // gravity
+                pt.alpha -= 0.018;
+
+                if (pt.alpha <= 0) {
+                    state.particles.splice(i, 1);
+                } else {
+                    ctx.save();
+                    ctx.globalAlpha = pt.alpha;
+                    ctx.fillStyle = pt.color;
+                    ctx.beginPath();
+                    ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                }
+            }
+        }
+
+        // --- 11. MAIN ANIMATION LOOP ---
+        function mainLoop(now) {
+            // 1. Update AI pose tracking or living demo character animation
+            if (state.screen !== 'MENU') {
+                if (state.simulationMode) {
+                    updateSimulatedSkeletons();
+                } else {
+                    processCameraAI();
+                }
+            }
+
+            // 2. Update Wall Approach Progression
+            if (state.screen === 'WALL_APPROACH') {
+                const elapsed = now - state.wallStartTime;
+                state.wallProgress = Math.min(1, elapsed / state.wallDurationMs);
+
+                const progBar = document.getElementById('wallProgressBar');
+                if (progBar) progBar.style.width = `${Math.round(state.wallProgress * 100)}%`;
+
+                // Tension tick sound at 25%, 50%, 75%, 90%
+                const step = Math.floor(state.wallProgress * 5);
+                if (step > state.lastTickStep && step < 5) {
+                    state.lastTickStep = step;
+                    sfx.playWallTick(state.wallProgress);
+                }
+
+                // Live Match Accuracy HUD updates & Real-time Collision Detection
+                if (state.gameMode === 'COOP') {
+                    const r1 = evaluatePlayerMatch(state.player1Pose, state.wallPoseP1);
+                    const r2 = evaluatePlayerMatch(state.player2Pose, state.wallPoseP2);
+                    state.p1Accuracy = r1.accuracy;
+                    state.p2Accuracy = r2.accuracy;
+                    state.p1LiveCollisions = r1.collisions;
+                    state.p2LiveCollisions = r2.collisions;
+
+                    const b1 = document.getElementById('liveFitBadgeP1');
+                    const b2 = document.getElementById('liveFitBadgeP2');
+                    b1.textContent = r1.accuracy >= 62 ? `P1: ${r1.accuracy}% ✓ LỌT` : `P1: ${r1.accuracy}% ⚠`;
+                    b1.className = r1.accuracy >= 62
+                        ? 'px-2.5 py-0.5 rounded-full bg-emerald-500/30 border border-emerald-400 text-emerald-200 font-black'
+                        : 'px-2.5 py-0.5 rounded-full bg-rose-500/30 border border-rose-400 text-rose-200 font-bold';
+
+                    b2.textContent = r2.accuracy >= 62 ? `P2: ${r2.accuracy}% ✓ LỌT` : `P2: ${r2.accuracy}% ⚠`;
+                    b2.className = r2.accuracy >= 62
+                        ? 'px-2.5 py-0.5 rounded-full bg-emerald-500/30 border border-emerald-400 text-emerald-200 font-black'
+                        : 'px-2.5 py-0.5 rounded-full bg-rose-500/30 border border-rose-400 text-rose-200 font-bold';
+                } else {
+                    const target = state.activeTurnPlayer === 1 ? state.wallPoseP1 : state.wallPoseP2;
+                    const r = evaluatePlayerMatch(state.player1Pose, target);
+                    if (state.activeTurnPlayer === 1) {
+                        state.p1Accuracy = r.accuracy;
+                        state.p1LiveCollisions = r.collisions;
+                    } else {
+                        state.p2Accuracy = r.accuracy;
+                        state.p2LiveCollisions = r.collisions;
+                    }
+                    const b1 = document.getElementById('liveFitBadgeP1');
+                    b1.textContent = r.accuracy >= 62
+                        ? `P${state.activeTurnPlayer}: ${r.accuracy}% ✓ AN TOÀN`
+                        : `P${state.activeTurnPlayer}: ${r.accuracy}% ⚠ CHỈNH DÁNG`;
+                    b1.className = r.accuracy >= 62
+                        ? 'px-2.5 py-0.5 rounded-full bg-emerald-500/30 border border-emerald-400 text-emerald-200 font-black'
+                        : 'px-2.5 py-0.5 rounded-full bg-rose-500/30 border border-rose-400 text-rose-200 font-bold';
+                }
+
+                // Wall reaches player!
+                if (state.wallProgress >= 1) {
+                    handleWallImpact();
+                }
+            }
+
+            // 3. Render Scene
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            drawCameraBackground();
+
+            if (state.screen !== 'MENU') {
+                // Draw Approaching Wall with High-Contrast Cutouts
+                drawApproachingWall();
+
+                // Draw Live Glowing Body Silhouettes & Crisp Skeletons on top
+                if (state.gameMode === 'COOP') {
+                    const c1 = state.screen === 'RESULT_FLASH' ? state.p1Collisions : state.p1LiveCollisions;
+                    const c2 = state.screen === 'RESULT_FLASH' ? state.p2Collisions : state.p2LiveCollisions;
+                    drawPlayerSkeleton(state.player1Pose, '#00f3ff', c1, state.p1Accuracy >= 62);
+                    drawPlayerSkeleton(state.player2Pose, '#ff007f', c2, state.p2Accuracy >= 62);
+                } else {
+                    const isP1 = state.activeTurnPlayer === 1;
+                    const color = isP1 ? '#00f3ff' : '#ff007f';
+                    const col = state.screen === 'RESULT_FLASH'
+                        ? (isP1 ? state.p1Collisions : state.p2Collisions)
+                        : (isP1 ? state.p1LiveCollisions : state.p2LiveCollisions);
+                    const acc = isP1 ? state.p1Accuracy : state.p2Accuracy;
+                    drawPlayerSkeleton(state.player1Pose, color, col, acc >= 62);
+                }
+            }
+
+            updateAndDrawParticles();
+            requestAnimationFrame(mainLoop);
+        }
+
+        // Start animation loop on window load
+        window.onload = function () {
+            requestAnimationFrame(mainLoop);
+        };
+    </script>
+</body>
+</html>
