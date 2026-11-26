@@ -35,7 +35,7 @@
       touch-action: manipulation;
     }
 
-    button, input[type="range"] {
+    button, input[type="range"], select {
       touch-action: manipulation;
       cursor: pointer;
     }
@@ -141,6 +141,10 @@
       display: flex;
       align-items: center;
       gap: 6px;
+      max-width: calc(100% - 20px);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .status-dot {
@@ -148,6 +152,7 @@
       height: 8px;
       border-radius: 50%;
       background: #f59e0b;
+      flex-shrink: 0;
     }
 
     .status-dot.live {
@@ -186,6 +191,25 @@
       background: rgba(14, 165, 233, 0.25);
       border-color: #38bdf8;
       color: #7dd3fc;
+    }
+
+    .lens-row {
+      margin-top: 8px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .lens-select {
+      flex: 1;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #e2e8f0;
+      border-radius: 10px;
+      padding: 7px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      outline: none;
     }
 
     .setting-group {
@@ -478,9 +502,9 @@
   <!-- ==================== 1. LOBBY SCREEN (SETTINGS OUTSIDE) ==================== -->
   <div id="lobby-screen">
     <div class="lobby-header">
-      <div class="lobby-badge">Gameshow Camera Trực Tiếp • 2 Người</div>
+      <div class="lobby-badge">Camera Sau Góc Siêu Rộng 0.5x • 2 Người</div>
       <h1 class="lobby-title">NGƯỜI LỌT TƯỜNG</h1>
-      <p class="lobby-sub">Dùng camera điện thoại đứng trước khung hình & tạo dáng lọt qua tường 3D</p>
+      <p class="lobby-sub">Mặc định ưu tiên Camera Sau góc rộng 0.5x để bắt trọn 2 người chơi</p>
     </div>
 
     <div class="lobby-body">
@@ -490,7 +514,7 @@
           <canvas id="previewCanvas" width="640" height="400"></canvas>
           <div class="cam-status-pill">
             <span id="camDot" class="status-dot"></span>
-            <span id="camStatusText">Đang khởi tạo Camera...</span>
+            <span id="camStatusText">Đang tìm Camera Sau 0.5x...</span>
           </div>
         </div>
 
@@ -499,11 +523,11 @@
             <span>📷</span>
             <span>Bật/Tắt Cam</span>
           </button>
-          <button id="btnSwitchCam" class="tool-btn" type="button">
+          <button id="btnSwitchCam" class="tool-btn active" type="button">
             <span>🔄</span>
-            <span>Đổi Cam</span>
+            <span id="switchCamLabel">Cam Sau 0.5x</span>
           </button>
-          <button id="btnMirrorCam" class="tool-btn active" type="button">
+          <button id="btnMirrorCam" class="tool-btn" type="button">
             <span>🪞</span>
             <span>Lật Gương</span>
           </button>
@@ -511,6 +535,12 @@
             <span>🔊</span>
             <span>Âm Thanh</span>
           </button>
+        </div>
+
+        <div class="lens-row">
+          <select id="cameraLensSelect" class="lens-select" title="Chọn ống kính camera">
+            <option value="auto-wide">🔭 Ưu tiên Cam Sau Góc Rộng (0.5x)</option>
+          </select>
         </div>
       </div>
 
@@ -541,18 +571,18 @@
         </div>
 
         <div style="font-size:12px; color:#94a3b8; line-height:1.45; padding:0 2px;">
-          • <b>Đồng đội 2 người:</b> P1 đứng nửa trái, P2 đứng nửa phải cùng khung hình.<br/>
-          • <b>Chưa bật được camera:</b> Tự động hỗ trợ kéo chạm hoặc nghiêng điện thoại để chơi ngay.
+          • <b>Mặc định Cam Sau 0.5x:</b> Đứng cách máy khoảng <b>1,8m – 2,5m</b> là trọn khung hình 2 người.<br/>
+          • <b>Hỗ trợ dự phòng:</b> Bấm bắt đầu vào chơi ngay cả khi chưa cấp quyền camera (kéo/chạm nhân vật).
         </div>
       </div>
     </div>
 
     <div class="start-actions">
-      <button id="btnStartCoop" class="start-btn start-coop" type="button">
+      <button id="btnStartCoop" onclick="window.__startGame && window.__startGame('coop')" class="start-btn start-coop" type="button">
         <span>🤝</span>
         <span>BẮT ĐẦU ĐỒNG ĐỘI (2 NGƯỜI)</span>
       </button>
-      <button id="btnStartVs" class="start-btn start-vs" type="button">
+      <button id="btnStartVs" onclick="window.__startGame && window.__startGame('vs')" class="start-btn start-vs" type="button">
         <span>⚔️</span>
         <span>BẮT ĐẦU ĐỐI KHÁNG (3 HIỆP)</span>
       </button>
@@ -562,7 +592,7 @@
   <!-- ==================== 2. MINIMALIST GAME STAGE ==================== -->
   <div id="game-screen">
     <div class="hud-top">
-      <button id="btnBackMenu" class="menu-back-btn" type="button">⬅ Menu</button>
+      <button id="btnBackMenu" onclick="window.__backMenu && window.__backMenu()" class="menu-back-btn" type="button">⬅ Menu</button>
       <div class="hud-score-box" id="hudScoreBox">
         <span class="tag-p1" id="hudP1">P1: 0</span>
         <span class="tag-round" id="hudRound">Hiệp 1/3</span>
@@ -581,8 +611,8 @@
         <img id="snapshotImg" alt="Khoảnh khắc tạo dáng" />
       </div>
       <div class="result-btns">
-        <button id="btnResultMenu" class="res-btn res-menu" type="button">⬅ Menu</button>
-        <button id="btnResultReplay" class="res-btn res-replay" type="button">🔄 Chơi lại</button>
+        <button id="btnResultMenu" onclick="window.__backMenu && window.__backMenu()" class="res-btn res-menu" type="button">⬅ Menu</button>
+        <button id="btnResultReplay" onclick="window.__replayGame && window.__replayGame()" class="res-btn res-replay" type="button">🔄 Chơi lại</button>
       </div>
     </div>
   </div>
@@ -596,23 +626,24 @@
         screen: "lobby", // "lobby" | "game"
         mode: "coop",    // "coop" | "vs"
         cameraActive: false,
-        facingMode: "user",
-        mirror: true,
+        facingMode: "environment", // Default rear camera
+        selectedDeviceId: "auto-wide",
+        mirror: false,             // Rear camera defaults to unmirrored
         sound: true,
-        playerCamOpacity: 0.45, // Default 45% as requested
-        visualMode: "clear",    // "clear" | "contrast" | "bold"
+        playerCamOpacity: 0.45,    // Default 45%
+        visualMode: "clear",       // "clear" | "contrast" | "bold"
 
         // Round progression
         round: 1,
         maxRounds: 3,
-        activeTurn: 1, // 1 or 2 in VS mode
+        activeTurn: 1,
         scores: { p1: 0, p2: 0 },
 
         // Wall & timing
-        phase: "countdown", // "countdown" | "approaching" | "impact" | "done"
+        phase: "countdown",
         countdownTimer: 3.0,
-        wallProgress: 0,    // 0 (far) -> 1 (player plane)
-        wallSpeed: 0.145,   // progress per second
+        wallProgress: 0,
+        wallSpeed: 0.145,
         impactTimer: 0,
         impactSuccess: false,
         shakeTime: 0,
@@ -620,7 +651,6 @@
         confettiParticles: [],
         bestSnapshotDataUrl: "",
 
-        // Current wall cutouts
         walls: [],
         players: [
           { id: 1, x: 0.30, poseIdx: 0, armAngleL: -0.5, armAngleR: 0.5, legSpread: 0.35, crouch: 0, lean: 0, matched: false, motionEnergy: 0 },
@@ -642,9 +672,9 @@
       ];
 
       const WALL_THEMES = [
-        { front: "#0f296b", side: "#081740", top: "#1d4ed8", stripe: "#facc15" }, // Deep Cobalt
-        { front: "#38126b", side: "#210942", top: "#7e22ce", stripe: "#38bdf8" }, // Royal Purple
-        { front: "#6e220d", side: "#421205", top: "#c2410c", stripe: "#fde047" }  // Terracotta
+        { front: "#0f296b", side: "#081740", top: "#1d4ed8", stripe: "#facc15" },
+        { front: "#38126b", side: "#210942", top: "#7e22ce", stripe: "#38bdf8" },
+        { front: "#6e220d", side: "#421205", top: "#c2410c", stripe: "#fde047" }
       ];
 
       /* ===================== DOM ELEMENTS ===================== */
@@ -666,6 +696,8 @@
       const camStatusText = document.getElementById("camStatusText");
       const opacityValText = document.getElementById("opacityValText");
       const menuCamOpacityRange = document.getElementById("menuCamOpacityRange");
+      const cameraLensSelect = document.getElementById("cameraLensSelect");
+      const switchCamLabel = document.getElementById("switchCamLabel");
 
       /* ===================== WEB AUDIO SYNTH ===================== */
       let audioCtx = null;
@@ -687,7 +719,7 @@
         } catch (e) {}
       }
 
-      /* ===================== NON-BLOCKING CAMERA & OPTICAL MOTION ===================== */
+      /* ===================== ULTRA-WIDE 0.5x REAR CAMERA DETECTION ===================== */
       let currentStream = null;
       let prevGrayFrame = null;
 
@@ -704,7 +736,73 @@
         }
         state.cameraActive = false;
         prevGrayFrame = null;
-        updateCamStatusUI(false, "Camera đang tắt (Chạm/Nghiêng để chơi)");
+        updateCamStatusUI(false, "Camera đang tắt (Chạm màn hình để chơi)");
+      }
+
+      function scoreRearUltraWideDevice(label) {
+        const l = (label || "").toLowerCase();
+        // Exclude front cameras
+        if (l.includes("front") || l.includes("trước") || l.includes("user") || l.includes("facetime")) return -100;
+        let score = 0;
+        if (l.includes("back") || l.includes("rear") || l.includes("sau") || l.includes("environment")) score += 30;
+        // Ultra-wide 0.5x keywords on Android / Chrome / Samsung / Xiaomi / Oppo
+        if (l.includes("0.5") || l.includes("0,5") || l.includes("ultra") || l.includes("wide-angle") || l.includes("super wide") || l.includes("góc rộng") || l.includes("camera2 2") || l.includes("camera 2")) {
+          score += 60;
+        } else if (l.includes("wide")) {
+          score += 20;
+        }
+        // Penalize telephoto / macro lenses
+        if (l.includes("tele") || l.includes("macro") || l.includes("depth") || l.includes("tof")) {
+          score -= 50;
+        }
+        return score;
+      }
+
+      async function populateAndPickUltraWideCamera() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return null;
+        try {
+          const devices = await navigator.mediaDevices.enumerateDevices();
+          const videoInputs = devices.filter(d => d.kind === "videoinput");
+          if (!videoInputs.length) return null;
+
+          // Update dropdown selector for manual override if desired
+          const prevSelection = cameraLensSelect.value;
+          cameraLensSelect.innerHTML = `<option value="auto-wide">🔭 Tự động Cam Sau Góc Rộng (0.5x)</option>`;
+
+          let bestWideDevice = null;
+          let bestScore = -999;
+
+          videoInputs.forEach((dev, idx) => {
+            const rawLabel = dev.label || `Camera ${idx + 1}`;
+            const s = scoreRearUltraWideDevice(rawLabel);
+            if (s > bestScore) {
+              bestScore = s;
+              bestWideDevice = dev;
+            }
+            const opt = document.createElement("option");
+            opt.value = dev.deviceId;
+            opt.textContent = s >= 60 ? `🌟 ${rawLabel} (Góc rộng 0.5x)` : `📷 ${rawLabel}`;
+            cameraLensSelect.appendChild(opt);
+          });
+
+          if (prevSelection && prevSelection !== "auto-wide") {
+            cameraLensSelect.value = prevSelection;
+          }
+
+          return bestScore >= 20 ? bestWideDevice : null;
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function tryApplyMinimumZoom(track) {
+        if (!track || !track.getCapabilities || !track.applyConstraints) return;
+        try {
+          const caps = track.getCapabilities();
+          if (caps && caps.zoom && typeof caps.zoom.min === "number") {
+            track.applyConstraints({ advanced: [{ zoom: caps.zoom.min }] }).catch(() => {});
+          }
+        } catch (e) {}
       }
 
       function startCameraNonBlocking() {
@@ -712,38 +810,87 @@
           updateCamStatusUI(false, "Trình duyệt không hỗ trợ Cam (Dùng chạm)");
           return;
         }
-        updateCamStatusUI(false, "Đang kết nối Camera...");
+        updateCamStatusUI(false, state.facingMode === "environment" ? "Đang mở Cam Sau 0.5x..." : "Đang mở Cam Trước...");
         if (currentStream) {
           currentStream.getTracks().forEach(t => t.stop());
           currentStream = null;
         }
 
-        const constraints = {
-          audio: false,
-          video: {
-            facingMode: state.facingMode,
-            width: { ideal: 640 },
-            height: { ideal: 480 }
+        const buildConstraints = (deviceId) => {
+          if (deviceId && deviceId !== "auto-wide") {
+            return {
+              audio: false,
+              video: {
+                deviceId: { exact: deviceId },
+                width: { ideal: 1280 },
+                height: { ideal: 720 }
+              }
+            };
           }
+          return {
+            audio: false,
+            video: {
+              facingMode: { ideal: state.facingMode },
+              width: { ideal: 1280 },
+              height: { ideal: 720 }
+            }
+          };
         };
 
         const timeoutPromise = new Promise((_, reject) =>
-          setTimeout(() => reject(new Error("Camera timeout")), 3000)
+          setTimeout(() => reject(new Error("Camera timeout")), 3500)
         );
 
-        Promise.race([navigator.mediaDevices.getUserMedia(constraints), timeoutPromise])
-          .then(stream => {
+        const initialDeviceId = state.facingMode === "environment" ? state.selectedDeviceId : null;
+
+        Promise.race([
+          navigator.mediaDevices.getUserMedia(buildConstraints(initialDeviceId)),
+          timeoutPromise
+        ])
+          .then(async (stream) => {
             currentStream = stream;
             camVideo.srcObject = stream;
-            return camVideo.play();
-          })
-          .then(() => {
+            await camVideo.play();
+
+            // Enumerate lenses after permission is granted & switch to 0.5x ultra-wide rear lens if available
+            const ultraWideDev = await populateAndPickUltraWideCamera();
+            const currentTrack = stream.getVideoTracks()[0];
+            const currentSettings = currentTrack ? currentTrack.getSettings() : {};
+
+            if (
+              state.facingMode === "environment" &&
+              state.selectedDeviceId === "auto-wide" &&
+              ultraWideDev &&
+              ultraWideDev.deviceId &&
+              currentSettings.deviceId !== ultraWideDev.deviceId
+            ) {
+              try {
+                const wideStream = await navigator.mediaDevices.getUserMedia(buildConstraints(ultraWideDev.deviceId));
+                stream.getTracks().forEach(t => t.stop());
+                currentStream = wideStream;
+                camVideo.srcObject = wideStream;
+                await camVideo.play();
+              } catch (e) {}
+            }
+
+            const activeTrack = currentStream.getVideoTracks()[0];
+            tryApplyMinimumZoom(activeTrack);
+
             state.cameraActive = true;
-            updateCamStatusUI(true, state.facingMode === "user" ? "Camera Trước: Sẵn sàng" : "Camera Sau: Sẵn sàng");
+            const activeLabel = (activeTrack && activeTrack.label) || "";
+            const isUltra = scoreRearUltraWideDevice(activeLabel) >= 60;
+
+            if (state.facingMode === "environment") {
+              updateCamStatusUI(true, isUltra ? "Cam Sau Góc Rộng 0.5x: Sẵn sàng" : "Cam Sau Góc Rộng: Sẵn sàng");
+              switchCamLabel.textContent = isUltra ? "Cam Sau 0.5x" : "Cam Sau";
+            } else {
+              updateCamStatusUI(true, "Camera Trước: Sẵn sàng");
+              switchCamLabel.textContent = "Cam Trước";
+            }
           })
           .catch(() => {
             state.cameraActive = false;
-            updateCamStatusUI(false, "Chưa cấp quyền Cam (Dùng chạm màn hình)");
+            updateCamStatusUI(false, "Chưa cấp quyền Cam (Bấm bắt đầu chơi ngay)");
           });
       }
 
@@ -771,7 +918,6 @@
           return;
         }
 
-        // Analyze left half (P1) and right half (P2) or full frame in VS mode
         const activePlayers = (state.screen === "game" && state.mode === "vs")
           ? [state.players[state.activeTurn - 1]]
           : state.players;
@@ -807,7 +953,6 @@
             const cy = (sumY / weight) / mh;
             pl.x += (Math.max(0.14, Math.min(0.86, cx)) - pl.x) * 0.22;
 
-            // Map upper body motion to arm angles & crouch smoothly
             const targetCrouch = Math.max(0, Math.min(0.36, (cy - 0.48) * 1.4));
             pl.crouch += (targetCrouch - pl.crouch) * 0.2;
 
@@ -843,17 +988,14 @@
         const headY = shoulderY - headR * 1.25;
 
         targetCtx.beginPath();
-        // Head
         targetCtx.arc(headX, headY, headR, 0, Math.PI * 2);
 
-        // Rounded Torso capsule
         targetCtx.moveTo(shoulderX - torsoW * 0.55, shoulderY);
         targetCtx.quadraticCurveTo(shoulderX, shoulderY - 10 * scale, shoulderX + torsoW * 0.55, shoulderY);
         targetCtx.lineTo(cx + torsoW * 0.45, hipY);
         targetCtx.quadraticCurveTo(cx, hipY + 12 * scale, cx - torsoW * 0.45, hipY);
         targetCtx.closePath();
 
-        // Helper for smooth thick capsule limb (no joint circles)
         function addLimbCapsule(x1, y1, x2, y2, w) {
           const ang = Math.atan2(y2 - y1, x2 - x1);
           const nx = Math.cos(ang + Math.PI / 2) * (w * 0.5);
@@ -866,7 +1008,6 @@
           targetCtx.closePath();
         }
 
-        // Left & Right Arms
         const armLen = 78 * scale;
         const lShoulderX = shoulderX - torsoW * 0.48;
         const rShoulderX = shoulderX + torsoW * 0.48;
@@ -878,8 +1019,6 @@
         addLimbCapsule(lShoulderX, shoulderY + 6 * scale, lHandX, lHandY, limbW);
         addLimbCapsule(rShoulderX, shoulderY + 6 * scale, rHandX, rHandY, limbW);
 
-        // Left & Right Legs
-        const legLen = (baseY - hipY);
         const lHipX = cx - torsoW * 0.26;
         const rHipX = cx + torsoW * 0.26;
         const lFootX = lHipX - pl.legSpread * 58 * scale;
@@ -896,7 +1035,6 @@
 
         if (!state.cameraActive || camVideo.readyState < 2) return;
 
-        // Keep room background very dim (8% or 4% in high-contrast) so it never stacks brightness
         const bgAlpha = state.visualMode === "contrast" ? 0.04 : 0.08;
         targetCtx.save();
         targetCtx.globalAlpha = bgAlpha;
@@ -924,7 +1062,6 @@
         const baseY = H * 0.90;
         const scale = Math.min(W, H) / 430;
 
-        // 1. Solid two-color status silhouette (RED = Wrong, GREEN = Right, NO DOTS)
         const statusColor = isMatched ? "#10ff78" : "#ff2e4c";
         targetCtx.save();
         buildBodyPath(targetCtx, cx, baseY, scale, pl);
@@ -938,7 +1075,6 @@
         targetCtx.stroke();
         targetCtx.restore();
 
-        // 2. Isolated player camera feed clipped inside body silhouette at exact playerCamOpacity (default 45%)
         if (state.cameraActive && camVideo.readyState >= 2 && state.playerCamOpacity > 0.01) {
           targetCtx.save();
           buildBodyPath(targetCtx, cx, baseY, scale, pl);
@@ -991,7 +1127,7 @@
 
       function draw3DApproachingWall(targetCtx, W, H) {
         if (state.walls.length === 0) return;
-        const p = state.wallProgress; // 0.0 -> 1.0
+        const p = state.wallProgress;
         const scale = 0.24 + p * 0.76;
         const wallW = W * 0.92 * scale;
         const wallH = H * 0.82 * scale;
@@ -1002,7 +1138,6 @@
 
         targetCtx.save();
 
-        // 3D Top & Side Extrusion
         targetCtx.fillStyle = theme.top;
         targetCtx.beginPath();
         targetCtx.moveTo(wallX, wallY);
@@ -1021,7 +1156,6 @@
         targetCtx.closePath();
         targetCtx.fill();
 
-        // Main Front Wall with Cutout Holes punched out using evenodd rule
         targetCtx.beginPath();
         targetCtx.rect(wallX, wallY, wallW, wallH);
 
@@ -1044,12 +1178,10 @@
         targetCtx.fill("evenodd");
         targetCtx.globalAlpha = 1;
 
-        // Hazard stripe at bottom of wall
         const stripeH = 14 * scale;
         targetCtx.fillStyle = theme.stripe;
         targetCtx.fillRect(wallX, wallY + wallH - stripeH, wallW, stripeH);
 
-        // Glowing Red/Green Outline around each cutout hole
         state.walls.forEach(slot => {
           const pl = state.players[slot.playerIdx];
           const ok = pl.matched;
@@ -1095,7 +1227,7 @@
       }
 
       function startGameInstant(selectedMode) {
-        state.mode = selectedMode;
+        state.mode = selectedMode || "coop";
         state.screen = "game";
         state.round = 1;
         state.activeTurn = 1;
@@ -1107,7 +1239,6 @@
         state.confettiParticles = [];
         state.bestSnapshotDataUrl = "";
 
-        // Reset poses to neutral
         state.players.forEach((pl, i) => {
           pl.armAngleL = -0.65;
           pl.armAngleR = 0.65;
@@ -1120,7 +1251,6 @@
         setupRoundWalls();
         updateHUD();
 
-        // Instant 0ms non-blocking screen switch
         lobbyScreen.style.display = "none";
         lobbyScreen.style.pointerEvents = "none";
         resultModal.style.display = "none";
@@ -1139,6 +1269,11 @@
         lobbyScreen.style.pointerEvents = "auto";
       }
 
+      // Expose direct global handlers so inline onclick never fails
+      window.__startGame = startGameInstant;
+      window.__backMenu = returnToMenu;
+      window.__replayGame = () => startGameInstant(state.mode);
+
       function triggerWallImpact() {
         state.phase = "impact";
         state.impactTimer = 1.65;
@@ -1146,7 +1281,6 @@
         const allMatched = state.walls.every(slot => state.players[slot.playerIdx].matched);
         state.impactSuccess = allMatched;
 
-        // Capture snapshot of current pose
         try {
           state.bestSnapshotDataUrl = gameCanvas.toDataURL("image/jpeg", 0.82);
         } catch (e) {}
@@ -1283,7 +1417,6 @@
         const ny = (e.clientY - rect.top) / rect.height;
         const pl = state.players[state.dragPlayerIdx];
         pl.x = Math.max(0.12, Math.min(0.88, nx));
-        // Vertical drag adjusts arm height smoothly
         const armLift = Math.max(0, Math.min(1, 1.15 - ny * 1.25));
         pl.armAngleL = -0.55 - armLift * 1.9;
         pl.armAngleR = 0.55 + armLift * 1.9;
@@ -1293,7 +1426,6 @@
         state.dragPlayerIdx = -1;
       });
 
-      // Keyboard support (1-8 to switch pose, arrows/A-D to move)
       window.addEventListener("keydown", (e) => {
         if (state.screen !== "game") return;
         const activePl = state.mode === "vs" ? state.players[state.activeTurn - 1] : state.players[0];
@@ -1325,7 +1457,6 @@
         const H = previewCanvas.height;
         drawDarkenedCameraBackground(previewCtx, W, H);
 
-        // Floor perspective line
         previewCtx.strokeStyle = "rgba(56, 189, 248, 0.25)";
         previewCtx.lineWidth = 2;
         previewCtx.beginPath();
@@ -1333,7 +1464,6 @@
         previewCtx.lineTo(W, H * 0.90);
         previewCtx.stroke();
 
-        // Preview P1 (Green example) & P2 (Red example)
         state.players[0].x = 0.30;
         state.players[1].x = 0.70;
         drawPlayerSilhouetteAndCamera(previewCtx, W, H, state.players[0], true);
@@ -1352,10 +1482,8 @@
           ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
         }
 
-        // 1. Darkened background + dim camera feed (8%)
         drawDarkenedCameraBackground(ctx, W, H);
 
-        // 2. Stage Runway & Pool Floor
         const floorY = H * 0.90;
         const runwayGrad = ctx.createLinearGradient(0, floorY, 0, H);
         runwayGrad.addColorStop(0, "#0f172a");
@@ -1370,25 +1498,21 @@
         ctx.lineTo(W, floorY);
         ctx.stroke();
 
-        // 3. Evaluate pose matching for active players
         state.walls.forEach(slot => {
           const pl = state.players[slot.playerIdx];
           pl.matched = evaluatePlayerFit(pl, slot);
         });
 
-        // 4. Draw Approaching 3D Wall behind or in front depending on progress
         if (state.phase === "approaching" || state.phase === "countdown") {
           draw3DApproachingWall(ctx, W, H);
         }
 
-        // 5. Draw Active Player(s) Solid Silhouette (Red/Green, NO DOTS) + 45% Camera Layer
         const activeIndices = state.mode === "coop" ? [0, 1] : [state.activeTurn - 1];
         activeIndices.forEach(idx => {
           const pl = state.players[idx];
           drawPlayerSilhouetteAndCamera(ctx, W, H, pl, pl.matched);
         });
 
-        // 6. Countdown or Impact Feedback Banner (Clean, centered)
         if (state.phase === "countdown") {
           state.countdownTimer -= dt;
           const num = Math.max(1, Math.ceil(state.countdownTimer));
@@ -1427,7 +1551,6 @@
           }
         }
 
-        // 7. Confetti & Water Splash Particles
         state.confettiParticles.forEach(pt => {
           pt.x += pt.vx * dt;
           pt.y += pt.vy * dt;
@@ -1471,7 +1594,18 @@
       });
 
       document.getElementById("btnSwitchCam").addEventListener("click", () => {
-        state.facingMode = state.facingMode === "user" ? "environment" : "user";
+        state.facingMode = state.facingMode === "environment" ? "user" : "environment";
+        state.mirror = state.facingMode === "user";
+        document.getElementById("btnMirrorCam").classList.toggle("active", state.mirror);
+        state.selectedDeviceId = "auto-wide";
+        cameraLensSelect.value = "auto-wide";
+        switchCamLabel.textContent = state.facingMode === "environment" ? "Cam Sau 0.5x" : "Cam Trước";
+        startCameraNonBlocking();
+      });
+
+      cameraLensSelect.addEventListener("change", (e) => {
+        state.selectedDeviceId = e.target.value;
+        state.facingMode = "environment";
         startCameraNonBlocking();
       });
 
@@ -1499,15 +1633,10 @@
         });
       });
 
-      document.getElementById("btnStartCoop").addEventListener("click", () => startGameInstant("coop"));
-      document.getElementById("btnStartVs").addEventListener("click", () => startGameInstant("vs"));
-      document.getElementById("btnBackMenu").addEventListener("click", returnToMenu);
-      document.getElementById("btnResultMenu").addEventListener("click", returnToMenu);
-      document.getElementById("btnResultReplay").addEventListener("click", () => startGameInstant(state.mode));
-
       /* ===================== BOOTSTRAP ===================== */
-      startCameraNonBlocking();
+      // Render immediately first, then start rear 0.5x camera asynchronously
       requestAnimationFrame(mainLoop);
+      setTimeout(startCameraNonBlocking, 150);
     })();
   </script>
 </body>
