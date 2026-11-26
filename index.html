@@ -498,6 +498,7 @@
   <!-- Hidden video & offscreen motion processing canvas -->
   <video id="camVideo" playsinline muted autoplay style="display:none;"></video>
   <canvas id="motionCanvas" width="96" height="64" style="display:none;"></canvas>
+  <canvas id="silhouetteMaskCanvas" style="display:none;"></canvas>
 
   <!-- ==================== 1. LOBBY SCREEN (SETTINGS OUTSIDE) ==================== -->
   <div id="lobby-screen">
@@ -548,7 +549,7 @@
       <div class="card setting-group">
         <div class="setting-item">
           <div class="setting-head">
-            <span>👤 Độ rõ người chơi từ Camera</span>
+            <span>👤 Độ rõ hình người chơi (mặc định 45%)</span>
             <span id="opacityValText" class="setting-val">45%</span>
           </div>
           <input id="menuCamOpacityRange" type="range" min="0" max="100" value="45" />
@@ -626,12 +627,12 @@
         screen: "lobby", // "lobby" | "game"
         mode: "coop",    // "coop" | "vs"
         cameraActive: false,
-        facingMode: "environment", // Default rear camera
+        facingMode: "environment",
         selectedDeviceId: "auto-wide",
-        mirror: false,             // Rear camera defaults to unmirrored
+        mirror: false,
         sound: true,
-        playerCamOpacity: 0.45,    // Default 45%
-        visualMode: "clear",       // "clear" | "contrast" | "bold"
+        playerCamOpacity: 0.45, // Controls overall opacity of player silhouette + camera layer (default 45%)
+        visualMode: "clear",
 
         // Round progression
         round: 1,
@@ -692,6 +693,10 @@
       const gameCanvas = document.getElementById("gameCanvas");
       const ctx = gameCanvas.getContext("2d");
 
+      // Offscreen buffer for unified single-layer silhouette rendering (prevents overlapping joint lines)
+      const maskCanvas = document.getElementById("silhouetteMaskCanvas");
+      const maskCtx = maskCanvas.getContext("2d");
+
       const camDot = document.getElementById("camDot");
       const camStatusText = document.getElementById("camStatusText");
       const opacityValText = document.getElementById("opacityValText");
@@ -741,17 +746,14 @@
 
       function scoreRearUltraWideDevice(label) {
         const l = (label || "").toLowerCase();
-        // Exclude front cameras
         if (l.includes("front") || l.includes("trước") || l.includes("user") || l.includes("facetime")) return -100;
         let score = 0;
         if (l.includes("back") || l.includes("rear") || l.includes("sau") || l.includes("environment")) score += 30;
-        // Ultra-wide 0.5x keywords on Android / Chrome / Samsung / Xiaomi / Oppo
         if (l.includes("0.5") || l.includes("0,5") || l.includes("ultra") || l.includes("wide-angle") || l.includes("super wide") || l.includes("góc rộng") || l.includes("camera2 2") || l.includes("camera 2")) {
           score += 60;
         } else if (l.includes("wide")) {
           score += 20;
         }
-        // Penalize telephoto / macro lenses
         if (l.includes("tele") || l.includes("macro") || l.includes("depth") || l.includes("tof")) {
           score -= 50;
         }
@@ -765,7 +767,6 @@
           const videoInputs = devices.filter(d => d.kind === "videoinput");
           if (!videoInputs.length) return null;
 
-          // Update dropdown selector for manual override if desired
           const prevSelection = cameraLensSelect.value;
           cameraLensSelect.innerHTML = `<option value="auto-wide">🔭 Tự động Cam Sau Góc Rộng (0.5x)</option>`;
 
@@ -852,7 +853,6 @@
             camVideo.srcObject = stream;
             await camVideo.play();
 
-            // Enumerate lenses after permission is granted & switch to 0.5x ultra-wide rear lens if available
             const ultraWideDev = await populateAndPickUltraWideCamera();
             const currentTrack = stream.getVideoTracks()[0];
             const currentSettings = currentTrack ? currentTrack.getSettings() : {};
@@ -972,7 +972,7 @@
         prevGrayFrame = gray;
       }
 
-      /* ===================== SOLID BODY SILHOUETTE RENDERER (NO DOTS) ===================== */
+      /* ===================== UNIFIED SOLID BODY SILHOUETTE (NO DOTS, NO INNER OVERLAP) ===================== */
       function buildBodyPath(targetCtx, cx, baseY, scale, pl) {
         const boldMult = state.visualMode === "bold" ? 1.22 : 1.0;
         const headR = 24 * scale * boldMult;
@@ -1028,7 +1028,7 @@
         addLimbCapsule(rHipX, hipY - 4 * scale, rFootX, baseY, limbW * 1.12);
       }
 
-      /* ===================== CAMERA BACKGROUND & ISOLATED PLAYER LAYER ===================== */
+      /* ===================== CAMERA BACKGROUND & 45% DIMMED PLAYER RENDERER ===================== */
       function drawDarkenedCameraBackground(targetCtx, W, H) {
         targetCtx.fillStyle = "#040711";
         targetCtx.fillRect(0, 0, W, H);
@@ -1058,35 +1058,56 @@
       }
 
       function drawPlayerSilhouetteAndCamera(targetCtx, W, H, pl, isMatched) {
+        const opacity = state.playerCamOpacity; // Default 0.45 (45%)
+        if (opacity <= 0.005) return;
+
+        if (maskCanvas.width !== W || maskCanvas.height !== H) {
+          maskCanvas.width = W;
+          maskCanvas.height = H;
+        }
+        maskCtx.clearRect(0, 0, W, H);
+
         const cx = pl.x * W;
         const baseY = H * 0.90;
         const scale = Math.min(W, H) / 430;
-
         const statusColor = isMatched ? "#10ff78" : "#ff2e4c";
-        targetCtx.save();
-        buildBodyPath(targetCtx, cx, baseY, scale, pl);
-        targetCtx.fillStyle = isMatched ? "rgba(16, 255, 120, 0.34)" : "rgba(255, 46, 76, 0.34)";
-        targetCtx.shadowColor = statusColor;
-        targetCtx.shadowBlur = state.visualMode === "contrast" ? 26 : 16;
-        targetCtx.fill();
 
-        targetCtx.lineWidth = state.visualMode === "bold" ? 5 : 3.5;
-        targetCtx.strokeStyle = statusColor;
-        targetCtx.stroke();
-        targetCtx.restore();
+        // 1. Draw solid unified silhouette fill on offscreen buffer (no internal seam strokes)
+        maskCtx.save();
+        buildBodyPath(maskCtx, cx, baseY, scale, pl);
+        maskCtx.fillStyle = isMatched ? "rgba(16, 255, 120, 0.52)" : "rgba(255, 46, 76, 0.52)";
+        maskCtx.fill();
+        maskCtx.restore();
 
-        if (state.cameraActive && camVideo.readyState >= 2 && state.playerCamOpacity > 0.01) {
-          targetCtx.save();
-          buildBodyPath(targetCtx, cx, baseY, scale, pl);
-          targetCtx.clip();
-          targetCtx.globalAlpha = state.playerCamOpacity;
+        // 2. Blend live camera feed inside the unified body mask if camera is active
+        if (state.cameraActive && camVideo.readyState >= 2) {
+          maskCtx.save();
+          buildBodyPath(maskCtx, cx, baseY, scale, pl);
+          maskCtx.clip();
+          maskCtx.globalAlpha = 0.75;
           if (state.mirror) {
-            targetCtx.translate(W, 0);
-            targetCtx.scale(-1, 1);
+            maskCtx.translate(W, 0);
+            maskCtx.scale(-1, 1);
           }
-          drawCoverVideo(targetCtx, camVideo, W, H);
-          targetCtx.restore();
+          drawCoverVideo(maskCtx, camVideo, W, H);
+          maskCtx.restore();
         }
+
+        // 3. Draw clean outer contour border (stroke first, then erase interior so no inner hip/shoulder overlap lines show)
+        maskCtx.save();
+        buildBodyPath(maskCtx, cx, baseY, scale, pl);
+        maskCtx.lineWidth = state.visualMode === "bold" ? 6 : 4;
+        maskCtx.strokeStyle = statusColor;
+        maskCtx.stroke();
+        maskCtx.restore();
+
+        // 4. Composite the entire player visual onto the stage at exact playerCamOpacity (default 45%)
+        targetCtx.save();
+        targetCtx.globalAlpha = opacity;
+        targetCtx.shadowColor = statusColor;
+        targetCtx.shadowBlur = state.visualMode === "contrast" ? 18 : 10;
+        targetCtx.drawImage(maskCanvas, 0, 0);
+        targetCtx.restore();
       }
 
       /* ===================== WALL GENERATION & POSE MATCHING ===================== */
@@ -1269,7 +1290,6 @@
         lobbyScreen.style.pointerEvents = "auto";
       }
 
-      // Expose direct global handlers so inline onclick never fails
       window.__startGame = startGameInstant;
       window.__backMenu = returnToMenu;
       window.__replayGame = () => startGameInstant(state.mode);
@@ -1634,7 +1654,6 @@
       });
 
       /* ===================== BOOTSTRAP ===================== */
-      // Render immediately first, then start rear 0.5x camera asynchronously
       requestAnimationFrame(mainLoop);
       setTimeout(startCameraNonBlocking, 150);
     })();
