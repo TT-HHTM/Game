@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Người Lọt Tường — Hole in the Wall (2 Người)</title>
+  <title>Người Lọt Tường — Tường Trắng Lỗ Đen (2 Người)</title>
   <style>
     :root {
       --bg-dark: #040711;
@@ -215,14 +215,14 @@
     .setting-group {
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 11px;
     }
 
     .setting-item {
       background: rgba(15, 23, 42, 0.72);
       border: 1px solid rgba(148, 163, 184, 0.16);
       border-radius: 13px;
-      padding: 11px 12px;
+      padding: 10px 12px;
     }
 
     .setting-head {
@@ -231,7 +231,7 @@
       align-items: center;
       font-size: 13px;
       font-weight: 700;
-      margin-bottom: 8px;
+      margin-bottom: 7px;
     }
 
     .setting-val {
@@ -251,6 +251,12 @@
     .seg-row {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+
+    .seg-row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
       gap: 6px;
     }
 
@@ -277,7 +283,7 @@
       gap: 8px;
       font-size: 12px;
       font-weight: 700;
-      padding: 9px 10px;
+      padding: 8px 10px;
       border-radius: 12px;
       background: rgba(2, 6, 23, 0.65);
       border: 1px solid rgba(148, 163, 184, 0.18);
@@ -503,9 +509,9 @@
   <!-- ==================== 1. LOBBY SCREEN (SETTINGS OUTSIDE) ==================== -->
   <div id="lobby-screen">
     <div class="lobby-header">
-      <div class="lobby-badge">Camera Sau Góc Siêu Rộng 0.5x • 2 Người</div>
+      <div class="lobby-badge">Tường Trắng Lỗ Đen • Camera Sau 0.5x</div>
       <h1 class="lobby-title">NGƯỜI LỌT TƯỜNG</h1>
-      <p class="lobby-sub">Mặc định ưu tiên Camera Sau góc rộng 0.5x để bắt trọn 2 người chơi</p>
+      <p class="lobby-sub">Căn bóng người lọt qua lỗ màu đen trên bức tường trắng</p>
     </div>
 
     <div class="lobby-body">
@@ -545,8 +551,18 @@
         </div>
       </div>
 
-      <!-- Right: Visual Clarity & Color Guide -->
+      <!-- Right: Frame Mode, Visual Clarity & Color Guide -->
       <div class="card setting-group">
+        <div class="setting-item">
+          <div class="setting-head">
+            <span>🧍 Khung hình người chơi</span>
+          </div>
+          <div class="seg-row-2">
+            <button class="seg-btn active" data-body="full" type="button">🧍 Toàn thân (Xa 2m)</button>
+            <button class="seg-btn" data-body="upper" type="button">🙆 Nửa thân trên (Gần 1m)</button>
+          </div>
+        </div>
+
         <div class="setting-item">
           <div class="setting-head">
             <span>👤 Độ rõ hình người chơi (mặc định 45%)</span>
@@ -571,8 +587,8 @@
           <span><i class="dot-ok"></i>Màu Xanh = Đúng dáng</span>
         </div>
 
-        <div style="font-size:12px; color:#94a3b8; line-height:1.45; padding:0 2px;">
-          • <b>Mặc định Cam Sau 0.5x:</b> Đứng cách máy khoảng <b>1,8m – 2,5m</b> là trọn khung hình 2 người.<br/>
+        <div id="distanceTipText" style="font-size:12px; color:#94a3b8; line-height:1.45; padding:0 2px;">
+          • <b>Chế độ Toàn thân:</b> Đứng cách máy <b>1,8m – 2,5m</b>, căn bóng khớp lỗ <b>màu đen</b> trên tường <b>màu trắng</b>.<br/>
           • <b>Hỗ trợ dự phòng:</b> Bấm bắt đầu vào chơi ngay cả khi chưa cấp quyền camera (kéo/chạm nhân vật).
         </div>
       </div>
@@ -624,8 +640,9 @@
 
       /* ===================== STATE & CONFIG ===================== */
       const state = {
-        screen: "lobby", // "lobby" | "game"
-        mode: "coop",    // "coop" | "vs"
+        screen: "lobby",   // "lobby" | "game"
+        mode: "coop",      // "coop" | "vs"
+        bodyMode: "full",  // "full" (Toàn thân) | "upper" (Nửa thân trên)
         cameraActive: false,
         facingMode: "environment",
         selectedDeviceId: "auto-wide",
@@ -672,10 +689,27 @@
         { name: "Võ Thuật",    armL: -1.75, armR: 2.45, leg: 0.72, crouch: 0.22, lean: 0.12 }
       ];
 
+      // Dedicated expressive poses for Upper-Body Close-Up Mode (0.8m–1.2m from camera)
+      const UPPER_POSE_DEFS = [
+        { name: "Chữ Y Giơ Cao",     armL: -2.45, armR: 2.45, leg: 0.35, crouch: 0.00, lean: 0.00 },
+        { name: "Chữ T Dang Ngang",  armL: -1.58, armR: 1.58, leg: 0.35, crouch: 0.00, lean: 0.00 },
+        { name: "Nghiêng Trái Tay",  armL: -2.35, armR: 0.75, leg: 0.35, crouch: 0.04, lean: -0.30 },
+        { name: "Nghiêng Phải Tay",  armL: -0.75, armR: 2.35, leg: 0.35, crouch: 0.04, lean: 0.30 },
+        { name: "Cúi Thấp Khom",     armL: -1.15, armR: 1.15, leg: 0.35, crouch: 0.38, lean: 0.00 },
+        { name: "Siêu Nhân Một Tay", armL: -2.80, armR: 0.60, leg: 0.35, crouch: 0.00, lean: -0.16 },
+        { name: "Chữ V Rộng",        armL: -2.05, armR: 2.05, leg: 0.35, crouch: 0.02, lean: 0.00 },
+        { name: "Võ Thuật Thủ Thế",  armL: -1.70, armR: 2.50, leg: 0.35, crouch: 0.22, lean: 0.14 }
+      ];
+
+      function getActivePoseList() {
+        return state.bodyMode === "upper" ? UPPER_POSE_DEFS : POSE_DEFS;
+      }
+
+      // Pure white 3D wall (#ffffff) with solid black cutout hole (#000000) and blue baseboard (#0284c7)
       const WALL_THEMES = [
-        { front: "#0f296b", side: "#081740", top: "#1d4ed8", stripe: "#facc15" },
-        { front: "#38126b", side: "#210942", top: "#7e22ce", stripe: "#38bdf8" },
-        { front: "#6e220d", side: "#421205", top: "#c2410c", stripe: "#fde047" }
+        { front: "#ffffff", side: "#cbd5e1", top: "#e2e8f0", stripe: "#0284c7", hole: "#000000" },
+        { front: "#ffffff", side: "#cbd5e1", top: "#e2e8f0", stripe: "#38bdf8", hole: "#000000" },
+        { front: "#ffffff", side: "#cbd5e1", top: "#e2e8f0", stripe: "#0284c7", hole: "#000000" }
       ];
 
       /* ===================== DOM ELEMENTS ===================== */
@@ -922,6 +956,9 @@
           ? [state.players[state.activeTurn - 1]]
           : state.players;
 
+        const isUpper = state.bodyMode === "upper";
+        const armSplitY = isUpper ? mh * 0.62 : mh * 0.48;
+
         activePlayers.forEach((pl, idx) => {
           const xStart = (state.screen === "game" && state.mode === "vs") ? 0 : (idx === 0 ? 0 : mw >> 1);
           const xEnd = (state.screen === "game" && state.mode === "vs") ? mw : (idx === 0 ? mw >> 1 : mw);
@@ -938,10 +975,10 @@
                 sumX += x * diff;
                 sumY += y * diff;
                 weight += diff;
-                if (y < mh * 0.48) {
+                if (y < armSplitY) {
                   if (x < midX) upperLeft += diff;
                   else upperRight += diff;
-                } else if (y > mh * 0.65) {
+                } else if (!isUpper && y > mh * 0.65) {
                   lowerSpread += diff;
                 }
               }
@@ -953,8 +990,15 @@
             const cy = (sumY / weight) / mh;
             pl.x += (Math.max(0.14, Math.min(0.86, cx)) - pl.x) * 0.22;
 
-            const targetCrouch = Math.max(0, Math.min(0.36, (cy - 0.48) * 1.4));
+            const crouchBase = isUpper ? 0.44 : 0.48;
+            const targetCrouch = Math.max(0, Math.min(0.38, (cy - crouchBase) * 1.45));
             pl.crouch += (targetCrouch - pl.crouch) * 0.2;
+
+            if (isUpper) {
+              const zoneMid = ((xStart + xEnd) * 0.5) / mw;
+              const targetLean = Math.max(-0.34, Math.min(0.34, (cx - zoneMid) * 1.35));
+              pl.lean += (targetLean - pl.lean) * 0.18;
+            }
 
             const lLift = Math.min(1, upperLeft / (weight * 0.42));
             const rLift = Math.min(1, upperRight / (weight * 0.42));
@@ -963,8 +1007,10 @@
             pl.armAngleL += (targetArmL - pl.armAngleL) * 0.24;
             pl.armAngleR += (targetArmR - pl.armAngleR) * 0.24;
 
-            const targetLeg = 0.28 + Math.min(0.55, lowerSpread / (weight * 0.45));
-            pl.legSpread += (targetLeg - pl.legSpread) * 0.2;
+            if (!isUpper) {
+              const targetLeg = 0.28 + Math.min(0.55, lowerSpread / (weight * 0.45));
+              pl.legSpread += (targetLeg - pl.legSpread) * 0.2;
+            }
             pl.motionEnergy = Math.min(1, weight / 25000);
           }
         });
@@ -974,26 +1020,36 @@
 
       /* ===================== UNIFIED SOLID BODY SILHOUETTE (NO DOTS, NO INNER OVERLAP) ===================== */
       function buildBodyPath(targetCtx, cx, baseY, scale, pl) {
+        const isUpper = state.bodyMode === "upper";
+        const effectiveScale = isUpper ? scale * 1.62 : scale;
         const boldMult = state.visualMode === "bold" ? 1.22 : 1.0;
-        const headR = 24 * scale * boldMult;
-        const torsoH = 92 * scale * (1 - pl.crouch * 0.45);
-        const torsoW = 36 * scale * boldMult;
-        const limbW = 19 * scale * boldMult;
 
-        const hipY = baseY - (86 * scale * (1 - pl.crouch * 0.55));
+        const headR = 24 * effectiveScale * boldMult;
+        const torsoH = (isUpper ? 114 : 92) * effectiveScale * (1 - pl.crouch * 0.45);
+        const torsoW = (isUpper ? 42 : 36) * effectiveScale * boldMult;
+        const limbW = 19 * effectiveScale * boldMult;
+
+        // In "upper" mode, baseY is the waist/hip line flush with the bottom edge
+        const hipY = isUpper
+          ? baseY
+          : baseY - (86 * effectiveScale * (1 - pl.crouch * 0.55));
         const shoulderY = hipY - torsoH;
-        const leanX = pl.lean * 42 * scale;
+        const leanX = pl.lean * 42 * effectiveScale;
         const shoulderX = cx + leanX;
-        const headX = shoulderX + pl.lean * 14 * scale;
+        const headX = shoulderX + pl.lean * 14 * effectiveScale;
         const headY = shoulderY - headR * 1.25;
 
         targetCtx.beginPath();
         targetCtx.arc(headX, headY, headR, 0, Math.PI * 2);
 
         targetCtx.moveTo(shoulderX - torsoW * 0.55, shoulderY);
-        targetCtx.quadraticCurveTo(shoulderX, shoulderY - 10 * scale, shoulderX + torsoW * 0.55, shoulderY);
-        targetCtx.lineTo(cx + torsoW * 0.45, hipY);
-        targetCtx.quadraticCurveTo(cx, hipY + 12 * scale, cx - torsoW * 0.45, hipY);
+        targetCtx.quadraticCurveTo(shoulderX, shoulderY - 10 * effectiveScale, shoulderX + torsoW * 0.55, shoulderY);
+        targetCtx.lineTo(cx + torsoW * 0.50, hipY);
+        if (isUpper) {
+          targetCtx.lineTo(cx - torsoW * 0.50, hipY);
+        } else {
+          targetCtx.quadraticCurveTo(cx, hipY + 12 * effectiveScale, cx - torsoW * 0.45, hipY);
+        }
         targetCtx.closePath();
 
         function addLimbCapsule(x1, y1, x2, y2, w) {
@@ -1008,7 +1064,7 @@
           targetCtx.closePath();
         }
 
-        const armLen = 78 * scale;
+        const armLen = 78 * effectiveScale;
         const lShoulderX = shoulderX - torsoW * 0.48;
         const rShoulderX = shoulderX + torsoW * 0.48;
         const lHandX = lShoulderX + Math.sin(pl.armAngleL) * armLen;
@@ -1016,16 +1072,19 @@
         const rHandX = rShoulderX + Math.sin(pl.armAngleR) * armLen;
         const rHandY = shoulderY + Math.cos(pl.armAngleR) * armLen;
 
-        addLimbCapsule(lShoulderX, shoulderY + 6 * scale, lHandX, lHandY, limbW);
-        addLimbCapsule(rShoulderX, shoulderY + 6 * scale, rHandX, rHandY, limbW);
+        addLimbCapsule(lShoulderX, shoulderY + 6 * effectiveScale, lHandX, lHandY, limbW);
+        addLimbCapsule(rShoulderX, shoulderY + 6 * effectiveScale, rHandX, rHandY, limbW);
 
-        const lHipX = cx - torsoW * 0.26;
-        const rHipX = cx + torsoW * 0.26;
-        const lFootX = lHipX - pl.legSpread * 58 * scale;
-        const rFootX = rHipX + pl.legSpread * 58 * scale;
+        // Omit legs completely in Upper-Body Close-Up Mode
+        if (!isUpper) {
+          const lHipX = cx - torsoW * 0.26;
+          const rHipX = cx + torsoW * 0.26;
+          const lFootX = lHipX - pl.legSpread * 58 * effectiveScale;
+          const rFootX = rHipX + pl.legSpread * 58 * effectiveScale;
 
-        addLimbCapsule(lHipX, hipY - 4 * scale, lFootX, baseY, limbW * 1.12);
-        addLimbCapsule(rHipX, hipY - 4 * scale, rFootX, baseY, limbW * 1.12);
+          addLimbCapsule(lHipX, hipY - 4 * effectiveScale, lFootX, baseY, limbW * 1.12);
+          addLimbCapsule(rHipX, hipY - 4 * effectiveScale, rFootX, baseY, limbW * 1.12);
+        }
       }
 
       /* ===================== CAMERA BACKGROUND & 45% DIMMED PLAYER RENDERER ===================== */
@@ -1057,6 +1116,10 @@
         targetCtx.drawImage(video, dx, dy, dw, dh);
       }
 
+      function getStageBaseY(H) {
+        return state.bodyMode === "upper" ? H * 0.96 : H * 0.90;
+      }
+
       function drawPlayerSilhouetteAndCamera(targetCtx, W, H, pl, isMatched) {
         const opacity = state.playerCamOpacity; // Default 0.45 (45%)
         if (opacity <= 0.005) return;
@@ -1068,14 +1131,14 @@
         maskCtx.clearRect(0, 0, W, H);
 
         const cx = pl.x * W;
-        const baseY = H * 0.90;
+        const baseY = getStageBaseY(H);
         const scale = Math.min(W, H) / 430;
         const statusColor = isMatched ? "#10ff78" : "#ff2e4c";
 
-        // 1. Draw solid unified silhouette fill on offscreen buffer (no internal seam strokes)
+        // 1. Solid unified silhouette fill on offscreen buffer (high contrast over white wall & black hole)
         maskCtx.save();
         buildBodyPath(maskCtx, cx, baseY, scale, pl);
-        maskCtx.fillStyle = isMatched ? "rgba(16, 255, 120, 0.52)" : "rgba(255, 46, 76, 0.52)";
+        maskCtx.fillStyle = isMatched ? "rgba(16, 255, 120, 0.72)" : "rgba(255, 46, 76, 0.72)";
         maskCtx.fill();
         maskCtx.restore();
 
@@ -1084,7 +1147,7 @@
           maskCtx.save();
           buildBodyPath(maskCtx, cx, baseY, scale, pl);
           maskCtx.clip();
-          maskCtx.globalAlpha = 0.75;
+          maskCtx.globalAlpha = 0.85;
           if (state.mirror) {
             maskCtx.translate(W, 0);
             maskCtx.scale(-1, 1);
@@ -1093,19 +1156,19 @@
           maskCtx.restore();
         }
 
-        // 3. Draw clean outer contour border (stroke first, then erase interior so no inner hip/shoulder overlap lines show)
+        // 3. Crisp outer contour border
         maskCtx.save();
         buildBodyPath(maskCtx, cx, baseY, scale, pl);
-        maskCtx.lineWidth = state.visualMode === "bold" ? 6 : 4;
+        maskCtx.lineWidth = state.visualMode === "bold" ? 7 : 5;
         maskCtx.strokeStyle = statusColor;
         maskCtx.stroke();
         maskCtx.restore();
 
-        // 4. Composite the entire player visual onto the stage at exact playerCamOpacity (default 45%)
+        // 4. Composite onto stage on top of the white wall / black cutout
         targetCtx.save();
-        targetCtx.globalAlpha = opacity;
+        targetCtx.globalAlpha = Math.max(opacity, 0.25);
         targetCtx.shadowColor = statusColor;
-        targetCtx.shadowBlur = state.visualMode === "contrast" ? 18 : 10;
+        targetCtx.shadowBlur = state.visualMode === "contrast" ? 22 : 14;
         targetCtx.drawImage(maskCanvas, 0, 0);
         targetCtx.restore();
       }
@@ -1113,10 +1176,11 @@
       /* ===================== WALL GENERATION & POSE MATCHING ===================== */
       function setupRoundWalls() {
         const theme = WALL_THEMES[(state.round - 1) % WALL_THEMES.length];
+        const posePool = getActivePoseList();
         if (state.mode === "coop") {
-          const p1Pose = POSE_DEFS[Math.floor(Math.random() * POSE_DEFS.length)];
-          let p2Pose = POSE_DEFS[Math.floor(Math.random() * POSE_DEFS.length)];
-          if (p2Pose === p1Pose) p2Pose = POSE_DEFS[(POSE_DEFS.indexOf(p1Pose) + 2) % POSE_DEFS.length];
+          const p1Pose = posePool[Math.floor(Math.random() * posePool.length)];
+          let p2Pose = posePool[Math.floor(Math.random() * posePool.length)];
+          if (p2Pose === p1Pose) p2Pose = posePool[(posePool.indexOf(p1Pose) + 2) % posePool.length];
           state.walls = [
             { playerIdx: 0, targetX: 0.28, pose: p1Pose, theme },
             { playerIdx: 1, targetX: 0.72, pose: p2Pose, theme }
@@ -1125,7 +1189,7 @@
           state.players[1].x = 0.72;
         } else {
           const activeIdx = state.activeTurn - 1;
-          const pose = POSE_DEFS[Math.floor(Math.random() * POSE_DEFS.length)];
+          const pose = posePool[Math.floor(Math.random() * posePool.length)];
           state.walls = [
             { playerIdx: activeIdx, targetX: 0.50, pose, theme }
           ];
@@ -1138,7 +1202,7 @@
         const dx = Math.abs(pl.x - wallSlot.targetX);
         const dArmL = Math.abs(pl.armAngleL - target.armL);
         const dArmR = Math.abs(pl.armAngleR - target.armR);
-        const dLeg = Math.abs(pl.legSpread - target.leg);
+        const dLeg = state.bodyMode === "upper" ? 0 : Math.abs(pl.legSpread - target.leg);
         const dCrouch = Math.abs(pl.crouch - target.crouch);
         const dLean = Math.abs(pl.lean - target.lean);
 
@@ -1150,15 +1214,17 @@
         if (state.walls.length === 0) return;
         const p = state.wallProgress;
         const scale = 0.24 + p * 0.76;
+        const stageBaseY = getStageBaseY(H);
         const wallW = W * 0.92 * scale;
-        const wallH = H * 0.82 * scale;
+        const wallH = (state.bodyMode === "upper" ? H * 0.88 : H * 0.82) * scale;
         const wallX = (W - wallW) * 0.5;
-        const wallY = H * 0.90 - wallH;
+        const wallY = stageBaseY - wallH;
         const depth = 26 * scale;
         const theme = state.walls[0].theme;
 
         targetCtx.save();
 
+        // 1. 3D Top Bevel Face (#e2e8f0)
         targetCtx.fillStyle = theme.top;
         targetCtx.beginPath();
         targetCtx.moveTo(wallX, wallY);
@@ -1168,6 +1234,7 @@
         targetCtx.closePath();
         targetCtx.fill();
 
+        // 2. 3D Right Side Face (#cbd5e1)
         targetCtx.fillStyle = theme.side;
         targetCtx.beginPath();
         targetCtx.moveTo(wallX + wallW, wallY);
@@ -1177,32 +1244,21 @@
         targetCtx.closePath();
         targetCtx.fill();
 
-        targetCtx.beginPath();
-        targetCtx.rect(wallX, wallY, wallW, wallH);
-
-        state.walls.forEach(slot => {
-          const holeCx = wallX + wallW * ((slot.targetX - 0.04) / 0.92);
-          const holeBaseY = wallY + wallH;
-          const holeScale = (Math.min(W, H) / 430) * scale * 1.14;
-          const dummyPose = {
-            armAngleL: slot.pose.armL,
-            armAngleR: slot.pose.armR,
-            legSpread: slot.pose.leg,
-            crouch: slot.pose.crouch,
-            lean: slot.pose.lean
-          };
-          buildBodyPath(targetCtx, holeCx, holeBaseY, holeScale, dummyPose);
-        });
-
+        // 3. Pure White Front Wall Face (#ffffff)
         targetCtx.fillStyle = theme.front;
-        targetCtx.globalAlpha = 0.94;
-        targetCtx.fill("evenodd");
-        targetCtx.globalAlpha = 1;
+        targetCtx.fillRect(wallX, wallY, wallW, wallH);
 
+        // Crisp 3D edge outline around white wall face
+        targetCtx.strokeStyle = "#94a3b8";
+        targetCtx.lineWidth = Math.max(1.5, 2.5 * scale);
+        targetCtx.strokeRect(wallX, wallY, wallW, wallH);
+
+        // 4. Blue Baseboard Stripe (#0284c7 / #38bdf8)
         const stripeH = 14 * scale;
         targetCtx.fillStyle = theme.stripe;
         targetCtx.fillRect(wallX, wallY + wallH - stripeH, wallW, stripeH);
 
+        // 5. Solid Pitch-Black Cutout Holes (#000000) + Glowing Match Border
         state.walls.forEach(slot => {
           const pl = state.players[slot.playerIdx];
           const ok = pl.matched;
@@ -1219,10 +1275,17 @@
 
           targetCtx.save();
           buildBodyPath(targetCtx, holeCx, holeBaseY, holeScale, dummyPose);
-          targetCtx.lineWidth = Math.max(3, 6 * scale);
-          targetCtx.strokeStyle = ok ? "#10ff78" : "#ff2e4c";
-          targetCtx.shadowColor = ok ? "#10ff78" : "#ff2e4c";
-          targetCtx.shadowBlur = 16 * scale;
+
+          // Solid pure black fill (#000000) on white wall (#ffffff)
+          targetCtx.fillStyle = theme.hole || "#000000";
+          targetCtx.fill();
+
+          // Glowing green (#10ff78) when matched or red (#ff2e4c) when mismatched
+          const glowColor = ok ? "#10ff78" : "#ff2e4c";
+          targetCtx.lineWidth = Math.max(3.5, 6.5 * scale);
+          targetCtx.strokeStyle = glowColor;
+          targetCtx.shadowColor = glowColor;
+          targetCtx.shadowBlur = 18 * scale;
           targetCtx.stroke();
           targetCtx.restore();
         });
@@ -1393,10 +1456,11 @@
         resultModal.style.display = "flex";
       }
 
-      /* ===================== TOUCH / DRAG / DOUBLE-TAP FALLBACK ===================== */
+      /* ===================== TOUCH / DRAG / DOUBLE-TAP FALLBACK (WITH POINTER CAPTURE) ===================== */
       function cyclePlayerPose(pl) {
-        pl.poseIdx = (pl.poseIdx + 1) % POSE_DEFS.length;
-        const p = POSE_DEFS[pl.poseIdx];
+        const posePool = getActivePoseList();
+        pl.poseIdx = (pl.poseIdx + 1) % posePool.length;
+        const p = posePool[pl.poseIdx];
         pl.armAngleL = p.armL;
         pl.armAngleR = p.armR;
         pl.legSpread = p.leg;
@@ -1405,6 +1469,8 @@
       }
 
       let lastTapTime = 0;
+      let activePointerId = null;
+
       gameCanvas.addEventListener("pointerdown", (e) => {
         if (state.screen !== "game") return;
         const rect = gameCanvas.getBoundingClientRect();
@@ -1422,6 +1488,11 @@
         });
 
         state.dragPlayerIdx = bestIdx;
+        activePointerId = e.pointerId;
+        try {
+          gameCanvas.setPointerCapture(e.pointerId);
+        } catch (err) {}
+
         const now = performance.now();
         if (now - lastTapTime < 300) {
           cyclePlayerPose(state.players[bestIdx]);
@@ -1442,15 +1513,26 @@
         pl.armAngleR = 0.55 + armLift * 1.9;
       });
 
-      window.addEventListener("pointerup", () => {
+      function endPointerDrag(e) {
+        if (activePointerId !== null && e && e.pointerId === activePointerId) {
+          try {
+            gameCanvas.releasePointerCapture(activePointerId);
+          } catch (err) {}
+          activePointerId = null;
+        }
         state.dragPlayerIdx = -1;
-      });
+      }
+
+      gameCanvas.addEventListener("pointerup", endPointerDrag);
+      gameCanvas.addEventListener("pointercancel", endPointerDrag);
+      window.addEventListener("pointerup", endPointerDrag);
 
       window.addEventListener("keydown", (e) => {
         if (state.screen !== "game") return;
         const activePl = state.mode === "vs" ? state.players[state.activeTurn - 1] : state.players[0];
+        const posePool = getActivePoseList();
         if (e.key >= "1" && e.key <= "8") {
-          const p = POSE_DEFS[parseInt(e.key, 10) - 1];
+          const p = posePool[parseInt(e.key, 10) - 1];
           activePl.armAngleL = p.armL;
           activePl.armAngleR = p.armR;
           activePl.legSpread = p.leg;
@@ -1475,13 +1557,14 @@
       function renderLobbyPreview() {
         const W = previewCanvas.width;
         const H = previewCanvas.height;
+        const baseY = getStageBaseY(H);
         drawDarkenedCameraBackground(previewCtx, W, H);
 
         previewCtx.strokeStyle = "rgba(56, 189, 248, 0.25)";
         previewCtx.lineWidth = 2;
         previewCtx.beginPath();
-        previewCtx.moveTo(0, H * 0.90);
-        previewCtx.lineTo(W, H * 0.90);
+        previewCtx.moveTo(0, baseY);
+        previewCtx.lineTo(W, baseY);
         previewCtx.stroke();
 
         state.players[0].x = 0.30;
@@ -1504,7 +1587,7 @@
 
         drawDarkenedCameraBackground(ctx, W, H);
 
-        const floorY = H * 0.90;
+        const floorY = getStageBaseY(H);
         const runwayGrad = ctx.createLinearGradient(0, floorY, 0, H);
         runwayGrad.addColorStop(0, "#0f172a");
         runwayGrad.addColorStop(1, "#0284c7");
@@ -1571,22 +1654,27 @@
           }
         }
 
-        state.confettiParticles.forEach(pt => {
+        // Update, draw, and clean up off-screen confetti & water splash particles
+        state.confettiParticles = state.confettiParticles.filter(pt => {
           pt.x += pt.vx * dt;
           pt.y += pt.vy * dt;
           pt.vy += 680 * dt;
+          if (pt.y > H + 40) return false;
           ctx.fillStyle = pt.color;
           ctx.fillRect(pt.x, pt.y, pt.size, pt.size);
+          return true;
         });
 
-        state.splashParticles.forEach(pt => {
+        state.splashParticles = state.splashParticles.filter(pt => {
           pt.x += pt.vx * dt;
           pt.y += pt.vy * dt;
           pt.vy += 760 * dt;
+          if (pt.y > H + 40) return false;
           ctx.fillStyle = "#38bdf8";
           ctx.beginPath();
           ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
           ctx.fill();
+          return true;
         });
 
         ctx.restore();
@@ -1645,11 +1733,29 @@
         opacityValText.textContent = `${val}%`;
       });
 
-      document.querySelectorAll(".seg-btn").forEach(btn => {
+      document.querySelectorAll(".seg-btn[data-vis]").forEach(btn => {
         btn.addEventListener("click", () => {
-          document.querySelectorAll(".seg-btn").forEach(b => b.classList.remove("active"));
+          document.querySelectorAll(".seg-btn[data-vis]").forEach(b => b.classList.remove("active"));
           btn.classList.add("active");
           state.visualMode = btn.dataset.vis;
+        });
+      });
+
+      const distanceTipText = document.getElementById("distanceTipText");
+      document.querySelectorAll(".seg-btn[data-body]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".seg-btn[data-body]").forEach(b => b.classList.remove("active"));
+          btn.classList.add("active");
+          state.bodyMode = btn.dataset.body;
+          if (state.bodyMode === "upper") {
+            distanceTipText.innerHTML =
+              `• <b>Chế độ Nửa thân trên:</b> Đứng hoặc ngồi gần máy <b>0,8m – 1,2m</b> (từ thắt lưng lên đầu), giơ tay & nghiêng người khớp lỗ <b>màu đen</b> trên tường <b>màu trắng</b>.<br/>` +
+              `• <b>Hỗ trợ dự phòng:</b> Bấm bắt đầu vào chơi ngay cả khi chưa cấp quyền camera (kéo/chạm nhân vật).`;
+          } else {
+            distanceTipText.innerHTML =
+              `• <b>Chế độ Toàn thân:</b> Đứng cách máy <b>1,8m – 2,5m</b>, căn bóng khớp lỗ <b>màu đen</b> trên tường <b>màu trắng</b>.<br/>` +
+              `• <b>Hỗ trợ dự phòng:</b> Bấm bắt đầu vào chơi ngay cả khi chưa cấp quyền camera (kéo/chạm nhân vật).`;
+          }
         });
       });
 
